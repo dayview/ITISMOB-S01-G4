@@ -36,6 +36,15 @@ public final class CaregiverRules {
         return STATUS_ACCEPTED.equalsIgnoreCase(status == null ? "" : status.trim()) ? STATUS_ACCEPTED : STATUS_PENDING;
     }
 
+    /**
+     * Whether the person using the phone may invite or cancel invites. Only the pet's owner may.
+     * The app has no caregiver sign-in yet, so the screen passes true for now. When real roles exist,
+     * only the value passed in changes, not the places that hide the controls.
+     */
+    public static boolean canManage(boolean isOwner) {
+        return isOwner;
+    }
+
     /** A message to show under the field, or null when the name or email is fine. */
     public static String contactError(String contact) {
         String value = contact == null ? "" : contact.trim();

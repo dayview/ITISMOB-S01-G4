@@ -66,6 +66,11 @@ public class CaregiverRulesTest {
         assertEquals("Pending", CaregiverRules.statusOrDefault(null));
     }
 
+    @Test public void onlyTheOwnerCanInviteAndCancel() {
+        assertTrue(CaregiverRules.canManage(true));
+        assertFalse(CaregiverRules.canManage(false));
+    }
+
     @Test public void duplicateIgnoresCaseAndSpaces() {
         List<Caregiver> existing = Arrays.asList(person("pet-1", "Sitter@Example.com"));
         assertTrue(CaregiverRules.isDuplicate(existing, "pet-1", "  sitter@example.com "));
