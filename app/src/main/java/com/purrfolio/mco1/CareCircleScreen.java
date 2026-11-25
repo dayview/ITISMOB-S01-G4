@@ -1,11 +1,14 @@
 package com.purrfolio.mco1;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.view.ViewCompat;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -19,19 +22,36 @@ import java.util.function.Supplier;
  * are labelled "Pending (preview)" and nothing pretends someone accepted.
  */
 public class CareCircleScreen {
+    /** What the screen needs from the host to change the list. The host does the saving. */
+    public interface Callbacks {
+        /** Saves a new pending invite. Returns null when saved, otherwise a message to show. */
+        String invite(String contact, String role);
+
+        /** Removes a pending invite. */
+        void cancelInvite(Caregiver person);
+    }
+
+    /** The app has no caregiver sign-in yet, so whoever holds the phone is the owner. */
+    private static final boolean IS_OWNER = true;
+
     private final Activity a;
+    private final String petId;
     private final String petName;
     private final Supplier<List<Caregiver>> source;
     private final PetScreenHost host;
+    private final Callbacks callbacks;
     private final PetUi ui;
 
     private LinearLayout listHolder;
 
-    public CareCircleScreen(Activity a, String petName, Supplier<List<Caregiver>> source, PetScreenHost host) {
+    public CareCircleScreen(Activity a, String petId, String petName, Supplier<List<Caregiver>> source,
+                            PetScreenHost host, Callbacks callbacks) {
         this.a = a;
+        this.petId = petId == null ? "" : petId;
         this.petName = petName == null ? "" : petName.trim();
         this.source = source;
         this.host = host;
+        this.callbacks = callbacks;
         this.ui = new PetUi(a);
     }
 
@@ -53,6 +73,9 @@ public class CareCircleScreen {
         root.addView(scrollBody.scroll);
 
         body.addView(ui.text("For " + displayName(), 16f, ui.ink, 600), ui.lpBottom(10));
+        if (CaregiverRules.canManage(IS_OWNER)) {
+            body.addView(ui.button("Invite Caregiver", this::showInviteSheet), ui.lpBottom(14));
+        }
 
         listHolder = ui.column();
         body.addView(listHolder, ui.lp());
@@ -95,6 +118,55 @@ public class CareCircleScreen {
         return card;
     }
 
+    // ---- invite sheet ----
+
+    private void showInviteSheet() {
+        String[] contact = {""};
+        String[] role = {CaregiverRules.DEFAULT_ROLE};
+
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), 0);
+        PetUi.LabeledField field = ui.textField("Name or email", false, "",
+                "Who should help care for " + displayName() + "?", InputType.TYPE_CLASS_TEXT, false,
+                CaregiverRules.CONTACT_MAX, value -> contact[0] = value);
+        form.addView(field.root, ui.lpBottom(16));
+        form.addView(ui.choiceChips("Role", false, CaregiverRules.ROLES, role[0], 3, choice -> role[0] = choice),
+                ui.lp());
+
+        AlertDialog dialog = new AlertDialog.Builder(a)
+                .setTitle("Invite caregiver")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save invite", null)
+                .create();
+        dialog.show();
+        // Set after show() so a rejected invite keeps the dialog open. A listener given to the builder always closes it.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String problem = CaregiverRules.inviteError(source.get(), petId, contact[0]);
+            if (problem == null) problem = callbacks.invite(contact[0].trim(), role[0]);
+            if (problem != null) {
+                field.showError(problem);
+                field.focus();
+                return;
+            }
+            dialog.dismiss();
+            fillList();
+            ui.announce(listHolder, contact[0].trim() + " added as " + role[0] + ", invite pending");
+        });
+    }
+
+    private void confirmCancel(Caregiver person) {
+        new AlertDialog.Builder(a)
+                .setTitle("Cancel invite for \"" + person.contact + "\"?")
+                .setMessage("This removes the invite from this phone. Anything you already sent stays sent.")
+                .setNegativeButton("Keep invite", null)
+                .setPositiveButton("Cancel invite", (dialog, which) -> {
+                    callbacks.cancelInvite(person);
+                    fillList();
+                })
+                .show();
+    }
+
     // ---- one row ----
 
     private View rowView(Caregiver person) {
@@ -104,6 +176,15 @@ public class CareCircleScreen {
         line.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
         line.setFocusable(true);
         line.setContentDescription(spoken(person));
+        // Only the owner can cancel, and only a pending invite. Tapping the row asks first.
+        boolean canCancel = CaregiverRules.canManage(IS_OWNER) && person.isPending();
+        if (canCancel) {
+            line.setOnClickListener(v -> confirmCancel(person));
+            ViewCompat.addAccessibilityAction(line, "Cancel invite", (view, arguments) -> {
+                confirmCancel(person);
+                return true;
+            });
+        }
 
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28));
         iconParams.rightMargin = ui.dp(12);
