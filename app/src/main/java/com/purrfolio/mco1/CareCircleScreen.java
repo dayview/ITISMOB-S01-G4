@@ -81,6 +81,14 @@ public class CareCircleScreen {
         body.addView(listHolder, ui.lp());
         fillList();
 
+        // Other screens that already exist. This screen only opens them and does not change them.
+        TextView related = ui.text("Related", 14f, ui.sub, 700);
+        ui.markHeading(related);
+        body.addView(related, ui.lp(18, 8));
+        body.addView(linkRow("Care Circle Access", "Choose what caregivers can see and do", "Care Circle Access"), ui.lpBottom(8));
+        body.addView(linkRow("Activity Log", "See who did what and when", "Activity Log"), ui.lpBottom(8));
+        body.addView(linkRow("Sitter Mode", "Share a temporary link for a sitter", "Sitter Mode"), ui.lpBottom(8));
+
         LinearLayout.LayoutParams dockParams =
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(78));
         dockParams.setMargins(ui.dp(8), 0, ui.dp(8), ui.dp(5));
@@ -116,6 +124,26 @@ public class CareCircleScreen {
         card.addView(ui.text(message, 16f, ui.ink, 700), ui.lp());
         card.addView(ui.text(note, 14f, ui.sub), ui.lpTop(6));
         return card;
+    }
+
+    /** One tappable row that opens another screen. One TalkBack stop, spoken as a button. */
+    private View linkRow(String label, String hint, String destination) {
+        LinearLayout line = ui.row();
+        line.setMinimumHeight(ui.dp(64));
+        line.setBackground(ui.rounded(ui.surface, 20, ui.outline));
+        line.setPadding(ui.dp(16), ui.dp(10), ui.dp(12), ui.dp(10));
+        line.setFocusable(true);
+        line.setClickable(true);
+        line.setContentDescription(label + ", " + hint);
+        ui.role(line, android.widget.Button.class);
+        line.setOnClickListener(v -> host.go(destination));
+
+        LinearLayout labels = ui.column();
+        labels.addView(ui.text(label, 16f, ui.ink, 700), ui.lp());
+        labels.addView(ui.text(hint, 13f, ui.sub), ui.lpTop(2));
+        line.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        line.addView(ui.icon("Chevron", 22));
+        return line;
     }
 
     // ---- invite sheet ----
