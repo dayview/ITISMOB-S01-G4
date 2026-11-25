@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -210,10 +211,9 @@ public class CareCircleScreen {
         boolean canCancel = CaregiverRules.canManage(IS_OWNER) && person.isPending();
         if (canCancel) {
             line.setOnClickListener(v -> confirmCancel(person));
-            ViewCompat.addAccessibilityAction(line, "Cancel invite", (view, arguments) -> {
-                confirmCancel(person);
-                return true;
-            });
+            // Names what a double-tap does, so TalkBack says "double-tap to cancel invite". A null command keeps the normal click.
+            ViewCompat.replaceAccessibilityAction(line,
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK, "Cancel invite", null);
         }
 
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28));
