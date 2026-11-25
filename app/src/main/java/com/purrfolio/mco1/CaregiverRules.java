@@ -45,6 +45,17 @@ public final class CaregiverRules {
         return isOwner;
     }
 
+    /**
+     * The text the owner can share through the system share sheet. The app never sends it itself,
+     * and the wording does not claim the person was invited in the app, because they cannot accept there yet.
+     * A blank pet name becomes "my pet".
+     */
+    public static String inviteMessage(String petName, String role) {
+        String pet = petName == null || petName.trim().isEmpty() ? "my pet" : petName.trim();
+        return "I'd like you to help care for " + pet + " on Purrfolio (role: " + roleOrDefault(role)
+                + "). Let me know if you can help!";
+    }
+
     /** A message to show under the field, or null when the name or email is fine. */
     public static String contactError(String contact) {
         String value = contact == null ? "" : contact.trim();

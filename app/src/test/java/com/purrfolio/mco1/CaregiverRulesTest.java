@@ -71,6 +71,17 @@ public class CaregiverRulesTest {
         assertFalse(CaregiverRules.canManage(false));
     }
 
+    @Test public void inviteMessageNamesThePetAndTheRole() {
+        assertEquals("I'd like you to help care for Mochi on Purrfolio (role: Sitter). Let me know if you can help!",
+                CaregiverRules.inviteMessage("  Mochi ", "Sitter"));
+    }
+
+    @Test public void inviteMessageUsesMyPetForABlankNameAndFamilyForAnUnknownRole() {
+        assertEquals("I'd like you to help care for my pet on Purrfolio (role: Family). Let me know if you can help!",
+                CaregiverRules.inviteMessage("", "Owner"));
+        assertTrue(CaregiverRules.inviteMessage(null, null).contains("my pet"));
+    }
+
     @Test public void duplicateIgnoresCaseAndSpaces() {
         List<Caregiver> existing = Arrays.asList(person("pet-1", "Sitter@Example.com"));
         assertTrue(CaregiverRules.isDuplicate(existing, "pet-1", "  sitter@example.com "));

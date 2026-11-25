@@ -152,6 +152,8 @@ public class CareCircleScreen {
             dialog.dismiss();
             fillList();
             ui.announce(listHolder, contact[0].trim() + " added as " + role[0] + ", invite pending");
+            // The invite is saved first, so the list is right whatever happens in the share sheet.
+            host.shareText("Care Circle invite", CaregiverRules.inviteMessage(petName, role[0]));
         });
     }
 
