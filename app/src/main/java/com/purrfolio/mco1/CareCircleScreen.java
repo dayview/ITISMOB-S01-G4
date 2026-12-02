@@ -32,12 +32,11 @@ public class CareCircleScreen {
         void cancelInvite(Caregiver person);
     }
 
-    /** The app has no caregiver sign-in yet, so whoever holds the phone is the owner. */
-    private static final boolean IS_OWNER = true;
-
     private final Activity a;
     private final String petId;
     private final String petName;
+    /** Who is viewing: Owner or a caregiver role. Only the owner sees the invite and cancel controls. */
+    private final String viewerRole;
     private final Supplier<List<Caregiver>> source;
     private final PetScreenHost host;
     private final Callbacks callbacks;
@@ -45,11 +44,13 @@ public class CareCircleScreen {
 
     private LinearLayout listHolder;
 
-    public CareCircleScreen(Activity a, String petId, String petName, Supplier<List<Caregiver>> source,
-                            PetScreenHost host, Callbacks callbacks) {
+    /** @param viewerRole Owner, or the caregiver role of the person holding the phone. Null counts as not the owner. */
+    public CareCircleScreen(Activity a, String petId, String petName, String viewerRole,
+                            Supplier<List<Caregiver>> source, PetScreenHost host, Callbacks callbacks) {
         this.a = a;
         this.petId = petId == null ? "" : petId;
         this.petName = petName == null ? "" : petName.trim();
+        this.viewerRole = viewerRole;
         this.source = source;
         this.host = host;
         this.callbacks = callbacks;
@@ -74,8 +75,14 @@ public class CareCircleScreen {
         root.addView(scrollBody.scroll);
 
         body.addView(ui.text("For " + displayName(), 16f, ui.ink, 600), ui.lpBottom(10));
-        if (CaregiverRules.canManage(IS_OWNER)) {
+        if (canManage()) {
             body.addView(ui.button("Invite Caregiver", this::showInviteSheet), ui.lpBottom(14));
+        } else {
+            // Say why the controls are missing, in words, so a caregiver is not left wondering.
+            TextView notOwner = ui.text("You're helping as " + CaregiverRules.roleOrDefault(viewerRole)
+                    + ". Only the owner can invite or cancel.", 14f, ui.sub, 600);
+            notOwner.setFocusable(true);
+            body.addView(notOwner, ui.lpBottom(14));
         }
 
         listHolder = ui.column();
@@ -102,6 +109,11 @@ public class CareCircleScreen {
         return petName.isEmpty() ? "this pet" : petName;
     }
 
+    /** Whether the person viewing may invite or cancel. Every control that changes the list asks this. */
+    private boolean canManage() {
+        return CaregiverRules.canManage(viewerRole);
+    }
+
     private void fillList() {
         listHolder.removeAllViews();
         List<Caregiver> people = source.get();
@@ -120,7 +132,9 @@ public class CareCircleScreen {
         card.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         card.setFocusable(true);
         String message = "No one is in " + displayName() + "'s Care Circle yet.";
-        String note = "Invites are shared as a text message for now, and no one can accept them inside the app yet.";
+        String note = canManage()
+                ? "Invites are shared as a text message for now, and no one can accept them inside the app yet."
+                : "Only the owner can invite people.";
         card.setContentDescription(message + " " + note);
         card.addView(ui.text(message, 16f, ui.ink, 700), ui.lp());
         card.addView(ui.text(note, 14f, ui.sub), ui.lpTop(6));
@@ -150,6 +164,8 @@ public class CareCircleScreen {
     // ---- invite sheet ----
 
     private void showInviteSheet() {
+        // The button is hidden for a caregiver, so this should never run. Checked again here anyway.
+        if (!canManage()) return;
         String[] contact = {""};
         String[] role = {CaregiverRules.DEFAULT_ROLE};
 
@@ -208,7 +224,7 @@ public class CareCircleScreen {
         line.setFocusable(true);
         line.setContentDescription(spoken(person));
         // Only the owner can cancel, and only a pending invite. Tapping the row asks first.
-        boolean canCancel = CaregiverRules.canManage(IS_OWNER) && person.isPending();
+        boolean canCancel = canManage() && person.isPending();
         if (canCancel) {
             line.setOnClickListener(v -> confirmCancel(person));
             // Names what a double-tap does, so TalkBack says "double-tap to cancel invite". A null command keeps the normal click.

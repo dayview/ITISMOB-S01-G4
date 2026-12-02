@@ -49,6 +49,6 @@ Build with JDK 17 or 21:
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-Debug-only screenshot entry points accept `--es preview_screen 'Pet Passport'` (or Welcome, Home, Pet Detail, Care, Pet Timeline, Care Circle). They do not alter stored profiles or logs. Release builds ignore this extra.
+Debug-only screenshot entry points accept `--es preview_screen 'Pet Passport'` (or Welcome, Home, Pet Detail, Care, Pet Timeline, Care Circle). They do not alter stored profiles or logs. Release builds ignore this extra. Care Circle also accepts `--es preview_role Sitter` (or Family, Vet) to show the caregiver view; it is never saved.
 
 See `docs/visual-qa/` for screen checklists, actual emulator captures, navigation smoke checks, asset provenance, and remaining fidelity limitations. Reference screens use system light/dark mode with identical geometry and real Android system bars.

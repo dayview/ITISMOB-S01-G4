@@ -67,8 +67,27 @@ public class CaregiverRulesTest {
     }
 
     @Test public void onlyTheOwnerCanInviteAndCancel() {
-        assertTrue(CaregiverRules.canManage(true));
-        assertFalse(CaregiverRules.canManage(false));
+        assertTrue(CaregiverRules.canManage("Owner"));
+        assertTrue(CaregiverRules.canManage("owner"));
+        assertTrue(CaregiverRules.canManage(" Owner "));
+        for (String role : CaregiverRules.ROLES) assertFalse(role + " must not manage", CaregiverRules.canManage(role));
+    }
+
+    @Test public void aMissingOrUnknownRoleCannotManage() {
+        // Fails closed: when the role is not known to be Owner, the controls stay hidden.
+        assertFalse(CaregiverRules.canManage(null));
+        assertFalse(CaregiverRules.canManage(""));
+        assertFalse(CaregiverRules.canManage("Admin"));
+    }
+
+    @Test public void noSavedViewerRoleMeansOwnerAndAnUnknownOneNeverDoes() {
+        assertEquals("Owner", CaregiverRules.viewerRoleOrDefault(null));
+        assertEquals("Owner", CaregiverRules.viewerRoleOrDefault("   "));
+        assertEquals("Owner", CaregiverRules.viewerRoleOrDefault("owner"));
+        assertEquals("Sitter", CaregiverRules.viewerRoleOrDefault(" sitter "));
+        assertEquals("Vet", CaregiverRules.viewerRoleOrDefault("VET"));
+        // Not recognised: the least powerful role, never Owner.
+        assertEquals("Family", CaregiverRules.viewerRoleOrDefault("Admin"));
     }
 
     @Test public void inviteMessageNamesThePetAndTheRole() {
