@@ -329,7 +329,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
             case "Paperless Inbox":showDocuments();return;
             case "Add Document":showAddDocument();return;
             case "Pet Passport":showPassport();return;
-            case "Pet Timeline":showTimeline();return;}
+            case "Pet Timeline":showTimeline();return;
+            case "Care Circle":showCareCircle();return;}
         if(ReferenceScreens.destinations.contains(destination)){
             View view=new ReferenceScreens(this,selectedPet(),target->{render(target);},
                     ()->{choosePet();},()->{editPetPhoto();},
@@ -432,6 +433,21 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
     }
     private void showMyPets(){showContent(new MyPetsScreen(this,savedPets(),petId(selectedPet()),petHost).build());}
     private void showPetProfile(){showContent(new PetProfileScreen(this,Pet.fromJson(selectedPet()),petHost).build());}
+    /** 3.1 Care Circle: the people invited to help with the selected pet, saved on this phone. */
+    private void showCareCircle(){
+        String id=petId(selectedPet());
+        CaregiverRepository repo=CaregiverRepository.inPreferences(preferences);
+        showContent(new CareCircleScreen(this,id,selectedPet().optString("name"),()->repo.forPet(id),petHost,
+                new CareCircleScreen.Callbacks(){
+                    @Override public String invite(String contact,String role){
+                        // The screen already checked; this is the one that saves, so it checks too.
+                        String problem=CaregiverRules.inviteError(repo.forPet(id),id,contact);
+                        if(problem!=null)return problem;
+                        repo.add(new Caregiver(UUID.randomUUID().toString(),id,contact,role,
+                                CaregiverRules.STATUS_PENDING,System.currentTimeMillis()));
+                        return null;}
+                    @Override public void cancelInvite(Caregiver person){repo.remove(person.id);}
+                }).build());}
     private void showTimeline(){
         String id=petId(selectedPet());BackendHub.get().watchDocuments(id);
         showContent(new TimelineScreen(this,selectedPet().optString("name"),()->timelineEntries(id),auth.getCurrentUser()!=null,petHost).build());}
