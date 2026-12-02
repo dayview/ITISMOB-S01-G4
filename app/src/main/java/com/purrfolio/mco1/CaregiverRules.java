@@ -36,13 +36,29 @@ public final class CaregiverRules {
         return STATUS_ACCEPTED.equalsIgnoreCase(status == null ? "" : status.trim()) ? STATUS_ACCEPTED : STATUS_PENDING;
     }
 
+    /** The role of the person who owns the pet. Not one of {@link #ROLES}: nobody is invited as Owner. */
+    public static final String ROLE_OWNER = "Owner";
+
     /**
-     * Whether the person using the phone may invite or cancel invites. Only the pet's owner may.
-     * The app has no caregiver sign-in yet, so the screen passes true for now. When real roles exist,
-     * only the value passed in changes, not the places that hide the controls.
+     * The role the person holding the phone views a pet's Care Circle as. Nothing saved (null or blank)
+     * means Owner, which is how the app has always worked. A saved role that is not recognised becomes
+     * "Family", the least powerful one, and never Owner.
      */
-    public static boolean canManage(boolean isOwner) {
-        return isOwner;
+    public static String viewerRoleOrDefault(String saved) {
+        if (saved == null || saved.trim().isEmpty()) return ROLE_OWNER;
+        String trimmed = saved.trim();
+        if (ROLE_OWNER.equalsIgnoreCase(trimmed)) return ROLE_OWNER;
+        for (String known : ROLES) if (known.equalsIgnoreCase(trimmed)) return known;
+        return DEFAULT_ROLE;
+    }
+
+    /**
+     * Whether someone viewing as this role may invite or cancel invites. Only the pet's owner may.
+     * It fails closed: a null, blank or unknown role cannot manage, so the controls stay hidden unless
+     * the role is known to be Owner.
+     */
+    public static boolean canManage(String viewerRole) {
+        return viewerRole != null && ROLE_OWNER.equalsIgnoreCase(viewerRole.trim());
     }
 
     /**

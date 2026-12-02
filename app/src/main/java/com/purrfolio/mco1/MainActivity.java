@@ -66,6 +66,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
     private final ArrayDeque<String> screenHistory=new ArrayDeque<>();
     private int petIndex;
     private SharedPreferences preferences;
+    /** Debug builds only: --es preview_role Sitter shows Care Circle as that role. Never saved. */
+    private String previewRole;
     private final List<JSONObject> pets=new ArrayList<>(),logs=new ArrayList<>(),reminders=new ArrayList<>();
     private boolean night;
     private MediaRecorder recorder;
@@ -265,6 +267,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
         String destination=state==null?null:state.getString("screen");
         if(destination==null)destination=(getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0?
                 getIntent().getStringExtra("preview_screen"):null;
+        if((getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0)previewRole=getIntent().getStringExtra("preview_role");
         // Skip Welcome when Firebase still has a signed-in user from last time.
         String start=auth.getCurrentUser()!=null?"Home":"Welcome";
         render(destination==null?start:destination,false);
@@ -437,16 +440,20 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
     private void showCareCircle(){
         String id=petId(selectedPet());
         CaregiverRepository repo=CaregiverRepository.inPreferences(preferences);
-        showContent(new CareCircleScreen(this,id,selectedPet().optString("name"),()->repo.forPet(id),petHost,
+        // Owner unless a role was saved for this pet. A debug preview role wins, without being saved.
+        String viewerRole=previewRole!=null?CaregiverRules.viewerRoleOrDefault(previewRole)
+                :ViewerRoleRepository.inPreferences(preferences).forPet(id);
+        showContent(new CareCircleScreen(this,id,selectedPet().optString("name"),viewerRole,()->repo.forPet(id),petHost,
                 new CareCircleScreen.Callbacks(){
                     @Override public String invite(String contact,String role){
                         // The screen already checked; this is the one that saves, so it checks too.
+                        if(!CaregiverRules.canManage(viewerRole))return "Only the owner can invite people.";
                         String problem=CaregiverRules.inviteError(repo.forPet(id),id,contact);
                         if(problem!=null)return problem;
                         repo.add(new Caregiver(UUID.randomUUID().toString(),id,contact,role,
                                 CaregiverRules.STATUS_PENDING,System.currentTimeMillis()));
                         return null;}
-                    @Override public void cancelInvite(Caregiver person){repo.remove(person.id);}
+                    @Override public void cancelInvite(Caregiver person){if(CaregiverRules.canManage(viewerRole))repo.remove(person.id);}
                 }).build());}
     private void showTimeline(){
         String id=petId(selectedPet());BackendHub.get().watchDocuments(id);

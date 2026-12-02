@@ -9,6 +9,7 @@ import android.app.Activity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.TextView;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -47,9 +48,16 @@ public class CareCircleAccessibilityTest {
         boolean acceptedClickable;
         boolean foundPending;
         boolean foundAccepted;
+        boolean inviteButtonFound;
+        String explanation;
     }
 
+    /** The screen as the owner sees it. */
     private static Seen collect() {
+        return collect("Owner");
+    }
+
+    private static Seen collect(String viewerRole) {
         Seen seen = new Seen();
         AtomicInteger cancelCalls = new AtomicInteger();
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -57,7 +65,7 @@ public class CareCircleAccessibilityTest {
             scenario.onActivity(activity -> {
                 try {
                     List<Caregiver> people = new ArrayList<>(Arrays.asList(PENDING, ACCEPTED));
-                    View screen = new CareCircleScreen(activity, "pet-1", "Mochi", () -> people,
+                    View screen = new CareCircleScreen(activity, "pet-1", "Mochi", viewerRole, () -> people,
                             new StubHost(activity), new CareCircleScreen.Callbacks() {
                                 @Override public String invite(String contact, String role) { return null; }
                                 @Override public void cancelInvite(Caregiver person) { cancelCalls.incrementAndGet(); }
@@ -69,6 +77,9 @@ public class CareCircleAccessibilityTest {
                     View acceptedRow = findRow(screen, "Dr Lee");
                     seen.foundPending = pendingRow != null;
                     seen.foundAccepted = acceptedRow != null;
+                    seen.inviteButtonFound = findText(screen, "Invite Caregiver", true) != null;
+                    View explanation = findText(screen, "You're helping as", false);
+                    seen.explanation = explanation == null ? null : ((TextView) explanation).getText().toString();
                     if (pendingRow != null) {
                         seen.pendingClickLabel = clickLabel(pendingRow);
                         seen.pendingClickable = pendingRow.isClickable();
@@ -122,7 +133,55 @@ public class CareCircleAccessibilityTest {
         assertNull(seen.acceptedClickLabel);
     }
 
+    // ---- who is viewing ----
+
+    @Test
+    public void theOwnerSeesTheInviteButtonAndNoExplanation() {
+        Seen seen = collect("Owner");
+        assertTrue("the owner should see Invite Caregiver", seen.inviteButtonFound);
+        assertNull(seen.explanation);
+    }
+
+    @Test
+    public void aCaregiverDoesNotSeeTheInviteButtonAndIsToldWhy() {
+        Seen seen = collect("Sitter");
+        assertFalse("a caregiver must not see Invite Caregiver", seen.inviteButtonFound);
+        assertEquals("You're helping as Sitter. Only the owner can invite or cancel.", seen.explanation);
+    }
+
+    @Test
+    public void aCaregiverStillSeesTheListButCannotCancelAPendingInvite() {
+        Seen seen = collect("Sitter");
+        assertTrue("the list stays visible", seen.foundPending);
+        assertFalse("a caregiver cannot cancel an invite", seen.pendingClickable);
+        assertNull(seen.pendingClickLabel);
+        assertEquals("nothing may be cancelled", 0, seen.cancelCallsAfterClick);
+    }
+
+    @Test
+    public void aMissingRoleIsTreatedAsNotTheOwner() {
+        Seen seen = collect(null);
+        assertFalse(seen.inviteButtonFound);
+        assertEquals("You're helping as Family. Only the owner can invite or cancel.", seen.explanation);
+    }
+
     // ---- helpers ----
+
+    /** The first text on screen that equals, or starts with, this text. Null when there is none. */
+    private static View findText(View root, String text, boolean exact) {
+        if (root instanceof TextView) {
+            String shown = ((TextView) root).getText().toString();
+            if (exact ? shown.equals(text) : shown.startsWith(text)) return root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findText(group.getChildAt(i), text, exact);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
 
     /** The row's click action label, as it appears in the node TalkBack reads. Null when there is none. */
     private static String clickLabel(View view) {
