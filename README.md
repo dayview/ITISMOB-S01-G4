@@ -1,54 +1,119 @@
-# PURRFOLIO — MCO1 Wireframe Frontend (Android Studio)
+# Purrfolio
 
-Standalone Java / Android Views application inspired by **the actual supplied 6-page MCO1 wireframe document**, including User Management, Pet Management, Shared Care, Care Logging, Records, Reminders, Calendar, Pet ID, Emergency, Offline & Sync, and Security & Privacy.
+**Your Pet's Life in Pawgress.** Purrfolio is an Android app that keeps everything about your pets in one place: profiles, care logs, reminders, documents, a shared timeline and a passport you can pull up in a hurry.
 
-## Open
-Open this folder in Android Studio, let Android Gradle Plugin sync, then Run. It uses applicationId `com.purrfolio.mco1`, minimum SDK 24. **Requires Android SDK + Gradle.** The emulator follows system dark/light mode.
+Built for the ITISMOB course (section S01, group 4) as the MCO1 project.
 
-To start the visible Pixel 6 emulator, build this project, install it, and launch PURRFOLIO from Terminal:
+## Features
+
+- **Pet profiles:** add, view and edit pets, and switch between several pets.
+- **Care logs and reminders:** record care, schedule reminders, and see them on a calendar.
+- **Unified timeline:** care logs, reminders and documents for one pet in a single list.
+- **Pet Passport:** medical notes, vet, emergency contact and microchip details. Call the vet or share the passport as plain text.
+- **Paperless Inbox:** keep pet documents on the phone and open or delete them later.
+- **Care Circle:** invite family, sitters and vets, each with a limited role.
+- **Sitter Mode:** create a seven-day link that shows a sitter the essentials in a web page. It can be turned off at any time.
+- **Light and dark themes** that follow the system setting.
+
+Some screens, such as the home schedule and wellness insights, show sample data. Features that need a backend are labelled when they are previews. See [`PRODUCT.md`](PRODUCT.md) for what is built and what is not.
+
+## Getting started
+
+### Prerequisites
+
+- [Android Studio](https://developer.android.com/studio) with an Android SDK (API 35)
+- JDK 17 or 21 (Android Studio's bundled JDK works)
+- An emulator or a phone running Android 7.0 (API 24) or newer
+- Optional: Node.js, to run the sitter page tests
+
+### Run the app
+
+1. Clone the repository and open the folder in Android Studio.
+2. Let Gradle sync.
+3. Press **Run**.
+
+Or build from the terminal:
+
+```sh
+./gradlew :app:assembleDebug
+```
+
+To start a Pixel 6 emulator, build, install and launch the app in one go (macOS; set `ANDROID_HOME` if your SDK is not in `~/Library/Android/sdk`):
 
 ```sh
 ./run-pixel6.sh
 ```
 
-The emulator command alone only opens Android. If a headless Pixel 6 is already running, `run-pixel6.sh` stops it before opening the visible emulator. Set `ANDROID_HOME` if your SDK is outside `~/Library/Android/sdk`.
-Keep that Terminal window open while using the emulator; press Ctrl+C when finished. If Pixel 6 is already visible, the script simply rebuilds and relaunches the app.
+This needs an emulator named `Pixel_6`. Keep the terminal open while you use the emulator and press Ctrl+C when you are done.
 
-## Current status
-This is a **frontend prototype** with local editable pet profiles, care logs and reminders. It includes the supplied image-derived PURRFOLIO wordmark, photo accents, theme colors and more wireframe-based destinations. Features requiring cloud accounts, notification permissions, calendars, QR encoding/scanning, media capture, voice, and Firebase are **not** implemented. No network operation or emergency response is falsely claimed.
+### Firebase setup
 
-## Rubric alignment
-- UX: pet-first sections and related records together.
-- Navigation: persistent five-tab bottom navigation, with pet-switch control.
-- Titles: descriptive headings and supporting captions in each view.
-- Messaging: short, warm microcopy with accurate frontend-only status.
-- Project brief: reflects approved MCO1 functional categories.
-- Graphics: supplied PURRFOLIO wordmark, pet photography, lavender on charcoal, rounded surfaces.
+Sign-in and Sitter Mode use Firebase (Authentication and Firestore). The Android config file is `app/google-services.json`. It is committed to this repository even though `.gitignore` lists it, so you do not need to create it. If you point the app at your own Firebase project, replace that file and the web config in `sitter-web/config.js`.
 
-## Remaining polish / limitations
-Some dynamic screens are deliberately simplified from the source reference rather than pixel-exact screenshots. Original screenshots were embedded as small composite images in the Word file; they were not used as full-screen fake image UI. Screens contain actual Android widgets. Run it in Android Studio and refine densities on your device before grading. Authentication, sharing, recording, emergency services and network access need backend implementation.
+Everything else works offline with data stored on the device.
 
-
-## Visual-fidelity revision
-- Added screen-safe native `WindowInsets` padding for the status bar, camera cutout and gesture navigation on Android 15+.
-- Introduced a consistently placed back control and contextual titles for secondary screens.
-- Added date strip and personalized heading to home and polished floating-style bottom navigation.
-- Kept supplied PURRFOLIO logo imagery and both theme palettes.
-- Includes `CODEX_VISUAL_FIDELITY_PROMPT.md` with the exact requested Codex prompt.
-- This package is still a frontend prototype. It has NOT been built on an Android SDK or compared screen-by-screen on an emulator; therefore it is not guaranteed pixel-exact. Fredoka and Nunito font assets are not included; Android uses its rounded/system fallbacks.
-
-## Seven-screen reference reconstruction
-
-The reference presentations live in `ReferenceScreens.java`, with Lucide icons and wellness arcs in `CareArtwork.java` and `PetRings.java`. Local profiles, care-log persistence, and forms remain in `MainActivity.java`. Secondary screens live in `PhaseTwoScreens.java`. Home's care schedule and wellness insights are illustrative reference data. Sitter Mode creates seven-day, revocable public care snapshots through Firebase; see `docs/sitter-links.md`.
-
-Navigation: welcome → existing account/login flows → Home; pet avatar → overview; center plus → Log Care; Care dock tab → timeline; overview options → Passport or Sitter Mode. More also links to Sitter Mode.
-
-Build with JDK 17 or 21:
+## Running tests
 
 ```sh
-./gradlew :app:assembleDebug :app:lintDebug
+# Unit tests for the app
+./gradlew :app:testDebugUnitTest
+
+# Lint
+./gradlew :app:lintDebug
+
+# Tests for the sitter web page (needs Node.js)
+node sitter-web/sitter.test.js
 ```
 
-Debug-only screenshot entry points accept `--es preview_screen 'Pet Passport'` (or Welcome, Home, Pet Detail, Care, Pet Timeline, Care Circle). They do not alter stored profiles or logs. Release builds ignore this extra. Care Circle also accepts `--es preview_role Sitter` (or Family, Vet) to show the caregiver view; it is never saved.
+Instrumented accessibility tests live in `app/src/androidTest` and need a running emulator or device:
 
-See `docs/visual-qa/` for screen checklists, actual emulator captures, navigation smoke checks, asset provenance, and remaining fidelity limitations. Reference screens use system light/dark mode with identical geometry and real Android system bars.
+```sh
+./gradlew :app:connectedDebugAndroidTest
+```
+
+## Project structure
+
+```
+app/                  Android app (Java, Android Views, minSdk 24)
+  src/main/           Screens, repositories and resources
+  src/test/           Local unit tests
+  src/androidTest/    Instrumented tests
+sitter-web/           Static web page that shows a Sitter Mode link
+docs/                 Design notes, sitter-link docs, visual QA results
+firestore.rules       Firestore security rules
+firebase.json         Firebase Hosting and rules config
+run-pixel6.sh         Helper script to launch the app on a Pixel 6 emulator
+PRODUCT.md            Product purpose, scope and constraints
+```
+
+The app is plain Java with views built in code (no Compose). Each screen is its own class, such as `PetProfileScreen` or `PassportScreen`, and `MainActivity` handles navigation.
+
+## Documentation
+
+- [`PRODUCT.md`](PRODUCT.md): who the app is for, what is built, and the constraints.
+- [`docs/sitter-links.md`](docs/sitter-links.md): how Sitter Mode links work and how to deploy them.
+- [`docs/visual-qa/`](docs/visual-qa/): screen checklists, emulator captures and asset credits.
+- [`docs/phase1/HANDOFF.md`](docs/phase1/HANDOFF.md): notes on the pet profile modules.
+
+## Debugging tips
+
+Debug builds can open a screen directly, which is handy for screenshots. Release builds ignore this, and it does not change saved data.
+
+```sh
+adb shell am start -n com.purrfolio.mco1/.MainActivity --es preview_screen 'Pet Passport'
+```
+
+Other values: `Welcome`, `Home`, `Pet Detail`, `Care`, `Pet Timeline`, `Care Circle`. For Care Circle you can add `--es preview_role Sitter` (or `Family`, `Vet`) to see the caregiver view.
+
+## Contributing
+
+1. Create a branch for your feature from `master`.
+2. Make small, focused commits.
+3. Check that `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` passes.
+4. Open a pull request into `master`.
+
+Do not edit another teammate's module beyond a one-line change without talking to them first.
+
+## Licenses and credits
+
+The app bundles the Fredoka and Nunito fonts (SIL Open Font License) and Lucide icons (ISC). The license texts are in `app/src/main/assets/licenses/`. The repository does not yet have a license for the project's own code.
