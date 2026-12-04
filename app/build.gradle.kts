@@ -21,6 +21,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth:25.0.0")
     implementation("com.google.firebase:firebase-firestore:27.2.0")
+    // 8.1 / 8.2 Pet ID QR: ZXing draws the QR, and its embedded camera screen scans one.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     // Local unit tests (app/src/test). org.json gives the tests a working JSONObject;
     // Android's own copy only exists on a phone.

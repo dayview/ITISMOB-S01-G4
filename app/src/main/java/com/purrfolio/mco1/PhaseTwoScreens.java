@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
@@ -37,6 +38,7 @@ import android.widget.Toast;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import com.google.zxing.WriterException;
 import com.purrfolio.mco1.databinding.ScreenPhaseTwoBinding;
 import com.purrfolio.mco1.databinding.PhaseTwoInfoRowBinding;
 import java.text.SimpleDateFormat;
@@ -63,7 +65,7 @@ public class PhaseTwoScreens {
             "Account Settings","Notifications","Add Your Pet","Edit Pet Profile","Pets","Care Circle",
             "Voice Log","Sound Journal","Records","Paperless Inbox","Vaccination Card","Browse Records",
             "Reminders","Calendar","Pet ID QR","Emergency","Offline & Sync","Care Circle Access",
-            "Activity Log","QR Privacy","More"));
+            "Activity Log","QR Privacy","Scan Pet ID","More"));
     private static final Set<String> CARE_KINDS=new HashSet<>(Arrays.asList("Feeding","Medication","Water",
             "Playtime","Vet Visit","Grooming","Home","Pets","Care","Notes","More","Plus","Back",
             "Close","Arrow","Chevron","Check","Energy","Food","Mood","Mic","Wave","Link","Eye",
@@ -483,7 +485,7 @@ public class PhaseTwoScreens {
             case "Voice Log":voiceLog();break;case "Sound Journal":soundJournal();break;
             case "Records":case "Paperless Inbox":records();break;case "Vaccination Card":vaccination();break;
             case "Browse Records":recordsSearch();break;case "Reminders":reminders();break;case "Calendar":calendar();break;
-            case "Pet ID QR":petId();break;case "Emergency":emergency();break;case "Offline & Sync":offline();break;
+            case "Pet ID QR":petId();break;case "Scan Pet ID":scanPetId();break;case "Emergency":emergency();break;case "Offline & Sync":offline();break;
             case "Activity Log":activityLog();break;case "QR Privacy":privacy();break;case "More":more();break;
             default:throw new IllegalArgumentException("Screen not migrated: "+screen);
         }
@@ -1133,46 +1135,105 @@ public class PhaseTwoScreens {
             r.addView(scheduleRow(task[0],"",kind,amount,i==0,()->go.accept("Quick Log:"+kind)),new LinearLayout.LayoutParams(0,dp(68),1));
             scheduleBox.addView(r,new LinearLayout.LayoutParams(-1,dp(76)));}
     }
-    protected View idCard(){LinearLayout card=col();card.setGravity(Gravity.CENTER);
+    // ---- 8.1 Generate Pet ID QR ----
+    /** The pet card on the Pet ID screen. {@code qr} is null when no detail is chosen. */
+    protected View idCard(Bitmap qr,int detailCount){LinearLayout card=col();card.setGravity(Gravity.CENTER);
         card.setBackground(shape(surface,24,true));pad(card,16,16);
-        PetUi petUi=new PetUi(a);
-        card.addView(petUi.portrait(pet.optString("photoUri",""),pet.optString("species",""),76,name()+"'s photo"),
-                new LinearLayout.LayoutParams(dp(76),dp(76)));
+        if(qrIncluded("Photo",true)){PetUi petUi=new PetUi(a);
+            card.addView(petUi.portrait(pet.optString("photoUri",""),pet.optString("species",""),76,name()+"'s photo"),
+                    new LinearLayout.LayoutParams(dp(76),dp(76)));}
         TextView petName=center(name(),23,ink,700);addCardText(card,petName,8);
         String age=PetRules.ageLabel(pet.optString("birthday"));
         String species=pet.optString("species","");
         card.addView(center(species+(age==null?"":" · "+age),13,sub,400));
-        LinearLayout.LayoutParams qr=new LinearLayout.LayoutParams(dp(120),dp(120));qr.topMargin=dp(12);
-        DemoQr demo=new DemoQr(a);demo.setContentDescription("Demo QR code, not scannable");card.addView(demo,qr);
-        addCardText(card,center("Preview only · not scannable",12,sub,700),8);
+        if(qr==null){addCardText(card,center("Choose at least one detail to make a QR.",13,sub,700),14);return card;}
+        ImageView code=new ImageView(a);code.setImageBitmap(qr);code.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        code.setContentDescription("Pet ID QR code for "+name()+". Shows "+detailCount+(detailCount==1?" detail":" details")+" when scanned.");
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(200),dp(200));p.topMargin=dp(12);card.addView(code,p);
+        addCardText(card,center("Scan with any phone camera",12,sub,700),8);
         return card;
     }
     private void addCardText(LinearLayout card,TextView value,int top){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);card.addView(value,p);}
     private boolean qrIncluded(String label,boolean defaultValue){return prefs.getBoolean("privacy:"+label,defaultValue);}
+    /** Each detail the QR can carry, in QR order: 11.3 privacy switch, QR label, value, switch default. */
+    private String[][] petIdDetails(){
+        String species=pet.optString("species","").trim(),breed=pet.optString("breed","").trim();
+        String kind=species.isEmpty()?breed:breed.isEmpty()?species:species+" · "+breed;
+        String age=PetRules.ageLabel(pet.optString("birthday"));
+        return new String[][]{
+                {"Pet Name",PetIdQr.NAME,name(),"true"},
+                {"Species & Breed",PetIdQr.SPECIES,kind,"true"},
+                {"Age / Birthday",PetIdQr.AGE,age==null?"":age,"false"},
+                {"Owner Contact Number",PetIdQr.OWNER_PHONE,prefs.getString("profile:phone",""),"true"},
+                {"Owner Email",PetIdQr.OWNER_EMAIL,prefs.getString("profile:email",""),"false"},
+                {"Medical Information",PetIdQr.MEDICAL,pet.optString("medicalInfo",""),"true"},
+                {"Veterinarian",PetIdQr.VET,PetRules.vetLine(Pet.fromJson(pet)),"true"}};
+    }
+    /** What goes in the QR: the details switched on in QR Information Privacy that have a value. */
+    private List<PetIdQr.Field> petIdFields(){PetIdQr.Builder builder=new PetIdQr.Builder();
+        for(String[] detail:petIdDetails())if(qrIncluded(detail[0],Boolean.parseBoolean(detail[3])))builder.add(detail[1],detail[2]);
+        return builder.build();}
     private String qrPreviewText(){List<String> lines=new ArrayList<>();
-        if(qrIncluded("Pet Name",true))lines.add("Pet name: "+name());
-        if(qrIncluded("Photo",true))lines.add("Pet photo"+(pet.optString("photoUri","").isEmpty()?" (default image)":""));
-        if(qrIncluded("Species & Breed",true)){
-            String species=pet.optString("species","").trim(),breed=pet.optString("breed","").trim();
-            String kind=species.isEmpty()?breed:breed.isEmpty()?species:species+" · "+breed;
-            lines.add("Species and breed: "+qrValue(kind));}
-        if(qrIncluded("Age / Birthday",false)){
-            String age=PetRules.ageLabel(pet.optString("birthday"));lines.add("Age: "+(age==null?"Not added":age));}
-        if(qrIncluded("Owner Contact Number",true))lines.add("Owner phone: "+qrValue(prefs.getString("profile:phone","")));
-        if(qrIncluded("Owner Email",false))lines.add("Owner email: "+qrValue(prefs.getString("profile:email","")));
-        if(qrIncluded("Medical Information",true))lines.add("Medical information: "+qrValue(pet.optString("medicalInfo","")));
-        if(qrIncluded("Veterinarian",true))lines.add("Veterinarian: "+qrValue(PetRules.vetLine(Pet.fromJson(pet))));
+        if(qrIncluded("Photo",true))lines.add("Pet photo: shown on screen, not stored in the QR");
+        for(String[] detail:petIdDetails())if(qrIncluded(detail[0],Boolean.parseBoolean(detail[3]))){
+            String value=PetIdQr.clean(detail[2]);lines.add(detail[1]+": "+(value.isEmpty()?"Not added, left out":value));}
         return lines.isEmpty()?"No information selected.":String.join("\n",lines);
     }
-    private String qrValue(String value){return value==null||value.trim().isEmpty()?"Not added":value.trim();}
-    protected void petId(){header("Pet ID QR","Preview only · QR sharing is not available yet.","More");
-        add(idCard(),-2,20);
-        sectionLabel("Selected information",8);
-        add(text(qrPreviewText(),14,ink),-2,18);
-        add(button("Choose information",()->go.accept("QR Privacy")),52,12);
-        add(text("This demo QR cannot be scanned, shared, downloaded, or printed.",13,sub),-2);
+    private String petIdFileName(){String base=name().replaceAll("[^A-Za-z0-9]+","-").replaceAll("^-|-$","");
+        return (base.isEmpty()?"pet":base)+"-pet-id.png";}
+    protected void petId(){header("Pet ID QR","Anyone who scans this code with a phone camera\nsees the details below.","More");
+        List<PetIdQr.Field> fields=petIdFields();Bitmap code=null;
+        if(!fields.isEmpty())try{code=QrImage.qr(PetIdQr.encode(fields),640);}
+            catch(WriterException|IllegalArgumentException error){notice("Couldn't make the QR. Try turning off a long detail.");}
+        add(idCard(code,fields.size()),-2,16);
+        if(code!=null){final Bitmap qr=code;
+            add(button("Share QR",()->ExportFiles.shareFile(a,petIdFileName(),"image/png",
+                    QrImage.png(QrImage.tag(name(),qr)),name()+"'s Pet ID")),52,10);
+            add(button("Save image",true,()->{if(a instanceof ExportFiles.Host)
+                    ((ExportFiles.Host)a).saveAs(petIdFileName(),"image/png",QrImage.png(QrImage.tag(name(),qr)));}),52,18);}
+        sectionLabel("In this QR",8);
+        List<String> lines=new ArrayList<>();for(PetIdQr.Field field:fields)lines.add(field.toString());
+        add(text(lines.isEmpty()?"No information selected.":String.join("\n",lines),14,ink),-2,10);
+        add(text("The details are stored in the code itself, not online. After changing them, share or print the QR again.",13,sub),-2,14);
+        add(button("Choose information",true,()->go.accept("QR Privacy")),52,10);
+        add(button("Scan a Pet ID",true,()->go.accept("Scan Pet ID")),52);
     }
+    // ---- 8.2 Scan Pet ID QR ----
+    protected void scanPetId(){
+        PetIdQr.ScanHost host=a instanceof PetIdQr.ScanHost?(PetIdQr.ScanHost)a:null;
+        String scanned=host==null?null:host.lastScannedPetId();
+        Runnable openCamera=()->{if(host!=null)host.scanPetId();else notice("Scanning isn't available here.");};
+        if(scanned==null){header("Scan Pet ID","Point your camera at a Purrfolio Pet ID\nto see what its owner chose to share.","More");
+            add(button("Open camera",openCamera),52,12);
+            add(text("Purrfolio uses the camera only while scanning. Scanned details are not saved.",13,sub),-2);return;}
+        List<PetIdQr.Field> fields=PetIdQr.decode(scanned);
+        if(fields==null){header("Scan Pet ID","This QR code isn't a Purrfolio Pet ID.","More");
+            LinearLayout box=col();box.setBackground(shape());pad(box,16,14);
+            box.addView(text("What the code says",16,primary,700));
+            TextView raw=text(scanned.length()>500?scanned.substring(0,500)+"…":scanned,13,ink);raw.setTextIsSelectable(true);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);box.addView(raw,rp);
+            add(box,-2,18);add(button("Scan again",openCamera),52);return;}
+        String petName=PetIdQr.value(fields,PetIdQr.NAME);
+        header("Scanned Pet ID","Details shared by the pet's owner.","More");
+        LinearLayout card=col();card.setBackground(shape(surface,24,true));pad(card,18,16);
+        if(petName!=null)card.addView(center(petName,23,ink,700));
+        for(PetIdQr.Field field:fields){if(field.label.equals(PetIdQr.NAME))continue;
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);
+            card.addView(text(field.label,12,sub,700),lp);
+            TextView value=text(field.value,15,ink);value.setTextIsSelectable(true);
+            LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,-2);vp.topMargin=dp(4);card.addView(value,vp);}
+        if(fields.isEmpty())card.addView(center("The owner didn't share any details.",14,sub,400));
+        add(card,-2,16);
+        String phone=PetIdQr.value(fields,PetIdQr.OWNER_PHONE),email=PetIdQr.value(fields,PetIdQr.OWNER_EMAIL);
+        String about="About "+(petName==null?"your pet":petName);
+        if(phone!=null)add(button("Call owner",()->openOwnerApp(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",phone,null)),
+                "No phone app is available on this device.")),52,10);
+        if(email!=null)add(button("Email owner",phone!=null,()->openOwnerApp(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null))
+                .putExtra(Intent.EXTRA_SUBJECT,about),"No email app is available on this device.")),52,10);
+        add(button("Scan another",true,openCamera),52);
+    }
+    private void openOwnerApp(Intent intent,String missing){try{a.startActivity(intent);}catch(ActivityNotFoundException error){notice(missing);}}
     protected void emergency(){header("Emergency Mode","Quick access when it matters.","More","Lock",
             ()->preview("All emergency information stays stored on this device. Nothing is transmitted, shared, or synced automatically."),30,false);
         String medical=pet.optString("medicalInfo").trim();
@@ -1396,7 +1457,7 @@ public class PhaseTwoScreens {
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(78));p.bottomMargin=dp(5);results.addView(r,p);}
         }
     }
-    protected void privacy(){header("QR Information Privacy","Choose what a future pet ID could show.","Pet ID QR");
+    protected void privacy(){header("QR Information Privacy","Choose what your pet's ID QR shows.","Pet ID QR");
         LinearLayout preview=col();preview.setBackground(shape());pad(preview,16,14);
         preview.addView(text("Selected information",16,primary,700));
         TextView previewContent=text(qrPreviewText(),13,ink);
@@ -1411,8 +1472,8 @@ public class PhaseTwoScreens {
                 {"Mail","Owner Email","false"},{"Medical","Medical Information","true"},{"Vet Visit","Veterinarian","true"}};
         for(String[] item:optional)add(toggleRow(item[0],item[1],null,Boolean.parseBoolean(item[2]),
                 "privacy:"+item[1],true,checked->previewContent.setText(qrPreviewText())),52,4);
-        add(text("Saved on this device only. Nothing is published or scannable.",13,sub),-2,16);
-        add(button("View QR preview",true,()->go.accept("Pet ID QR")),52);
+        add(text("Saved on this device. Anyone who scans the QR can read the details you turn on.",13,sub),-2,16);
+        add(button("View Pet ID QR",true,()->go.accept("Pet ID QR")),52);
     }
     protected void more(){FrameLayout brandHeader=new FrameLayout(a);
         brandHeader.addView(action("Back","Back",()->goBack.run()),
@@ -1429,7 +1490,7 @@ public class PhaseTwoScreens {
             {{"Pets","Care Circle","Care Circle"},{"Link","Sitter Mode","Sitter Mode"},
                 {"Lock","Care Circle Access","Care Circle Access"},{"Notes","Activity Log","Activity Log"}},
             {{"Document","Pet Records","Records"},{"Search","Search Records","Browse Records"},
-                {"QR","Pet ID QR","Pet ID QR"},{"Emergency","Emergency Mode","Emergency"},
+                {"QR","Pet ID QR","Pet ID QR"},{"QR","Scan Pet ID","Scan Pet ID"},{"Emergency","Emergency Mode","Emergency"},
                 {"Cloud","Offline & Sync","Offline & Sync"},{"Lock","QR Information Privacy","QR Privacy"}}
         };
         for(int group=0;group<groups.length;group++){add(text(labels[group],13,sub,700),20,6);

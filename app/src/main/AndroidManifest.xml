@@ -8,6 +8,11 @@
     <application android:allowBackup="true" android:label="PURRFOLIO" android:supportsRtl="true" android:theme="@style/Theme.Purrfolio" android:icon="@drawable/ic_paw">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 
+        <!-- 8.2 Scan Pet ID QR: ZXing's camera screen, allowed to follow the phone's rotation
+             (it is landscape-only by default). It asks for the camera permission itself. -->
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor" tools:replace="screenOrientation"/>
+
         <receiver android:name=".ReminderReceiver" android:exported="false"/>
 
         <receiver android:name=".BootReceiver" android:exported="true">

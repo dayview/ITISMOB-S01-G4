@@ -77,6 +77,22 @@ public final class ExportFiles {
         }
     }
 
+    /** Shares any file, such as the Pet ID QR image (8.1), through the share sheet. */
+    public static void shareFile(Activity activity, String fileName, String mimeType, byte[] bytes, String title) {
+        try {
+            File file = writeToCache(activity, fileName, bytes);
+            Uri uri = FileProvider.getUriForFile(activity, authority(activity), file);
+            Intent send = new Intent(Intent.ACTION_SEND).setType(mimeType).putExtra(Intent.EXTRA_SUBJECT, title)
+                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri(title, uri));
+            activity.startActivity(Intent.createChooser(send, "Share " + title));
+        } catch (IOException error) {
+            Toast.makeText(activity, "Couldn't create the file. Please try again.", Toast.LENGTH_LONG).show();
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(activity, "No app is available to share with on this device.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     /** Files shared through the FileProvider live in cache/exports; older exports are deleted first. */
     private static File writeToCache(Activity activity, String name, byte[] bytes) throws IOException {
         File folder = new File(activity.getCacheDir(), "exports");

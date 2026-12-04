@@ -54,7 +54,7 @@ import org.json.JSONObject;
 import org.json.JSONException;
 
 /** Coordinates screen navigation, local state, and XML-backed screen controllers. */
-public class MainActivity extends AppCompatActivity implements ExportFiles.Host {
+public class MainActivity extends AppCompatActivity implements ExportFiles.Host, PetIdQr.ScanHost {
     private static final class SafeJson extends JSONObject {
         SafeJson() { super(); }
         SafeJson(String source) { super(); try { JSONObject parsed=new JSONObject(source);
@@ -117,6 +117,22 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
         try{exportSaver.launch(create);}
         catch(android.content.ActivityNotFoundException error){pendingExport=null;note("This device has no app for saving files.");}
     }
+
+    // ---- 8.2 Scan Pet ID QR: ZXing's camera screen; the result is kept in memory only ----
+    private String lastScannedPetId;
+    private final ActivityResultLauncher<com.journeyapps.barcodescanner.ScanOptions> petIdScanner=registerForActivityResult(
+            new com.journeyapps.barcodescanner.ScanContract(),result->{
+                if(result.getContents()==null)return; // cancelled, or camera permission refused
+                lastScannedPetId=result.getContents();render("Scan Pet ID");
+            });
+    @Override public void scanPetId(){
+        com.journeyapps.barcodescanner.ScanOptions options=new com.journeyapps.barcodescanner.ScanOptions()
+                .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                .setPrompt("Point the camera at a Purrfolio Pet ID").setBeepEnabled(false).setOrientationLocked(false);
+        try{petIdScanner.launch(options);}
+        catch(android.content.ActivityNotFoundException error){note("This device can't open the camera scanner.");}
+    }
+    @Override public String lastScannedPetId(){return lastScannedPetId;}
 
     // ---- User Management (Firebase Auth + Firestore users/{uid}) ----
     private AuthRepository auth;
