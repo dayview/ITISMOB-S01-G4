@@ -43,6 +43,17 @@ public class PetIdQrTest {
         assertTrue(value.endsWith("…"));
     }
 
+    @Test public void carriesOwnerAndEmergencyContact() {
+        List<PetIdQr.Field> fields = new PetIdQr.Builder().add(PetIdQr.NAME, "Miso")
+                .add(PetIdQr.OWNER_NAME, "Juan dela Cruz").add(PetIdQr.OWNER_PHONE, "0917 000 0000")
+                .add(PetIdQr.EMERGENCY_CONTACT, "Ana Cruz (Sister)").add(PetIdQr.EMERGENCY_PHONE, "0918 111 1111").build();
+        List<PetIdQr.Field> decoded = PetIdQr.decode(PetIdQr.encode(fields));
+        assertEquals("Juan dela Cruz", PetIdQr.value(decoded, PetIdQr.OWNER_NAME));
+        assertEquals("Ana Cruz (Sister)", PetIdQr.value(decoded, PetIdQr.EMERGENCY_CONTACT));
+        assertEquals("0918 111 1111", PetIdQr.value(decoded, PetIdQr.EMERGENCY_PHONE));
+        assertEquals("0917 000 0000", PetIdQr.value(decoded, PetIdQr.OWNER_PHONE)); // "Owner" doesn't match "Owner phone"
+    }
+
     @Test public void otherQrCodesAreNotPetIds() {
         assertNull(PetIdQr.decode("https://example.com"));
         assertNull(PetIdQr.decode(""));

@@ -54,7 +54,7 @@ import org.json.JSONObject;
 import org.json.JSONException;
 
 /** Coordinates screen navigation, local state, and XML-backed screen controllers. */
-public class MainActivity extends AppCompatActivity implements ExportFiles.Host, PetIdQr.ScanHost {
+public class MainActivity extends AppCompatActivity implements ExportFiles.Host, PetIdQr.Host {
     private static final class SafeJson extends JSONObject {
         SafeJson() { super(); }
         SafeJson(String source) { super(); try { JSONObject parsed=new JSONObject(source);
@@ -133,6 +133,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         catch(android.content.ActivityNotFoundException error){note("This device can't open the camera scanner.");}
     }
     @Override public String lastScannedPetId(){return lastScannedPetId;}
+    // 8.1: the pet picker on Pet ID QR switches the selected pet, the same as choosing it in the pets list.
+    @Override public void showPetId(int index){if(index<0||index>=pets.size())return;petIndex=index;render("Pet ID QR");}
 
     // ---- User Management (Firebase Auth + Firestore users/{uid}) ----
     private AuthRepository auth;

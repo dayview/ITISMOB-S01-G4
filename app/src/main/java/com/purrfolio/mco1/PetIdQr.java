@@ -29,14 +29,17 @@ public final class PetIdQr {
 
     // Field labels. Scanned codes are shown with these labels, and Call / Email buttons look for them.
     public static final String NAME = "Name", SPECIES = "Species & breed", AGE = "Age",
-            OWNER_PHONE = "Owner phone", OWNER_EMAIL = "Owner email",
+            OWNER_NAME = "Owner", OWNER_PHONE = "Owner phone", OWNER_EMAIL = "Owner email",
+            EMERGENCY_CONTACT = "Emergency contact", EMERGENCY_PHONE = "Emergency phone",
             MEDICAL = "Medical information", VET = "Veterinarian";
 
     /** Longest value written for one field, so the QR stays small enough to scan from a collar tag. */
     static final int MAX_VALUE = 200;
 
-    /** Implemented by the activity, which owns the camera scanner's result launcher. */
-    public interface ScanHost {
+    /** Implemented by the activity, which owns the selected pet and the camera scanner's result launcher. */
+    public interface Host {
+        /** Makes the pet at {@code index} the selected pet and shows its Pet ID QR. */
+        void showPetId(int index);
         void scanPetId();
         /** The text of the last code scanned in this session, or null. */
         String lastScannedPetId();

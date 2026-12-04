@@ -1161,12 +1161,18 @@ public class PhaseTwoScreens {
         String species=pet.optString("species","").trim(),breed=pet.optString("breed","").trim();
         String kind=species.isEmpty()?breed:breed.isEmpty()?species:species+" · "+breed;
         String age=PetRules.ageLabel(pet.optString("birthday"));
+        String contactName=pet.optString("emergencyContactName","").trim(),relation=pet.optString("emergencyContactRelation","").trim();
+        String contact=contactName.isEmpty()?"":relation.isEmpty()?contactName:contactName+" ("+relation+")";
+        // The Emergency Contact switch covers two lines, so a scanner can show a Call button for the phone.
         return new String[][]{
                 {"Pet Name",PetIdQr.NAME,name(),"true"},
                 {"Species & Breed",PetIdQr.SPECIES,kind,"true"},
                 {"Age / Birthday",PetIdQr.AGE,age==null?"":age,"false"},
+                {"Owner Name",PetIdQr.OWNER_NAME,prefs.getString("profile:name",""),"true"},
                 {"Owner Contact Number",PetIdQr.OWNER_PHONE,prefs.getString("profile:phone",""),"true"},
                 {"Owner Email",PetIdQr.OWNER_EMAIL,prefs.getString("profile:email",""),"false"},
+                {"Emergency Contact",PetIdQr.EMERGENCY_CONTACT,contact,"false"},
+                {"Emergency Contact",PetIdQr.EMERGENCY_PHONE,pet.optString("emergencyContactPhone",""),"false"},
                 {"Medical Information",PetIdQr.MEDICAL,pet.optString("medicalInfo",""),"true"},
                 {"Veterinarian",PetIdQr.VET,PetRules.vetLine(Pet.fromJson(pet)),"true"}};
     }
@@ -1182,7 +1188,25 @@ public class PhaseTwoScreens {
     }
     private String petIdFileName(){String base=name().replaceAll("[^A-Za-z0-9]+","-").replaceAll("^-|-$","");
         return (base.isEmpty()?"pet":base)+"-pet-id.png";}
+    /** "Make a QR for": one chip per pet, scrolling sideways when there are many. Tapping one switches the selected pet. */
+    private void petIdPicker(){
+        if(pets.size()<2||!(a instanceof PetIdQr.Host))return;
+        PetIdQr.Host host=(PetIdQr.Host)a;
+        add(text("Make a QR for",13,sub,700),-2,6);
+        android.widget.HorizontalScrollView scroll=new android.widget.HorizontalScrollView(a);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout r=row();
+        for(int i=0;i<pets.size();i++){final int index=i;JSONObject p=pets.get(i);boolean selected=p==pet;
+            String label=p.optString("name","").trim().isEmpty()?"Pet "+(i+1):p.optString("name").trim();
+            TextView chip=text(label,13,selected?color("#24192E"):ink,700);chip.setGravity(Gravity.CENTER);
+            chip.setBackground(shape(selected?lavender:surface,24,true));pad(chip,16,0);chip.setMinHeight(dp(40));
+            chip.setFocusable(true);chip.setContentDescription(label+(selected?", selected":", make a QR for "+label));
+            chip.setOnClickListener(v->{if(!selected)host.showPetId(index);});
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,dp(40));cp.rightMargin=dp(8);r.addView(chip,cp);}
+        scroll.addView(r);add(scroll,44,14);
+    }
     protected void petId(){header("Pet ID QR","Anyone who scans this code with a phone camera\nsees the details below.","More");
+        petIdPicker();
         List<PetIdQr.Field> fields=petIdFields();Bitmap code=null;
         if(!fields.isEmpty())try{code=QrImage.qr(PetIdQr.encode(fields),640);}
             catch(WriterException|IllegalArgumentException error){notice("Couldn't make the QR. Try turning off a long detail.");}
@@ -1201,7 +1225,7 @@ public class PhaseTwoScreens {
     }
     // ---- 8.2 Scan Pet ID QR ----
     protected void scanPetId(){
-        PetIdQr.ScanHost host=a instanceof PetIdQr.ScanHost?(PetIdQr.ScanHost)a:null;
+        PetIdQr.Host host=a instanceof PetIdQr.Host?(PetIdQr.Host)a:null;
         String scanned=host==null?null:host.lastScannedPetId();
         Runnable openCamera=()->{if(host!=null)host.scanPetId();else notice("Scanning isn't available here.");};
         if(scanned==null){header("Scan Pet ID","Point your camera at a Purrfolio Pet ID\nto see what its owner chose to share.","More");
@@ -1231,6 +1255,10 @@ public class PhaseTwoScreens {
                 "No phone app is available on this device.")),52,10);
         if(email!=null)add(button("Email owner",phone!=null,()->openOwnerApp(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",email,null))
                 .putExtra(Intent.EXTRA_SUBJECT,about),"No email app is available on this device.")),52,10);
+        String emergencyPhone=PetIdQr.value(fields,PetIdQr.EMERGENCY_PHONE);
+        if(emergencyPhone!=null)add(button("Call emergency contact",phone!=null||email!=null,
+                ()->openOwnerApp(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",emergencyPhone,null)),
+                        "No phone app is available on this device.")),52,10);
         add(button("Scan another",true,openCamera),52);
     }
     private void openOwnerApp(Intent intent,String missing){try{a.startActivity(intent);}catch(ActivityNotFoundException error){notice(missing);}}
@@ -1468,8 +1496,9 @@ public class PhaseTwoScreens {
         for(String[] item:identity)add(toggleRow(item[0],item[1],null,Boolean.parseBoolean(item[2]),
                 "privacy:"+item[1],true,checked->previewContent.setText(qrPreviewText())),52,4);
         sectionLabel("Optional details",8);
-        String[][] optional={{"Care","Age / Birthday","false"},{"Phone","Owner Contact Number","true"},
-                {"Mail","Owner Email","false"},{"Medical","Medical Information","true"},{"Vet Visit","Veterinarian","true"}};
+        String[][] optional={{"Care","Age / Birthday","false"},{"Person","Owner Name","true"},{"Phone","Owner Contact Number","true"},
+                {"Mail","Owner Email","false"},{"Emergency","Emergency Contact","false"},
+                {"Medical","Medical Information","true"},{"Vet Visit","Veterinarian","true"}};
         for(String[] item:optional)add(toggleRow(item[0],item[1],null,Boolean.parseBoolean(item[2]),
                 "privacy:"+item[1],true,checked->previewContent.setText(qrPreviewText())),52,4);
         add(text("Saved on this device. Anyone who scans the QR can read the details you turn on.",13,sub),-2,16);
