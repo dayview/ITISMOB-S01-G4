@@ -563,7 +563,8 @@ public class PhaseTwoScreens {
             if(prefs.getBoolean(accessKey(person,permission),accessDefault(person,permission)))count++;
         return count+" of 4 permissions";
     }
-    protected void careCircle(boolean access){
+    /** Signed out (or no pet id yet): the original sample screens, clearly labeled. */
+    private void sampleCareCircle(boolean access){
         if(access){
             String person=prefs.getString("ui:care-circle-person","Mom");
             String role="Family";int image=R.drawable.pdf_mom;
@@ -585,7 +586,7 @@ public class PhaseTwoScreens {
             add(button("View activity log",true,()->go.accept("Activity Log")),52);
         }else{
             header("Care Circle","People who help care for "+name()+".","More");
-            add(text("Sample caregivers · Sharing is not connected",13,sub),-2,20);
+            add(text("Sample caregivers · Sign in to choose who can see and update "+name()+".",13,sub),-2,20);
             sectionLabel("People",8);
             for(int i=0;i<CAREGIVERS.length;i++){
                 String person=CAREGIVERS[i][0],role=CAREGIVERS[i][1];
@@ -602,9 +603,142 @@ public class PhaseTwoScreens {
                     r.setOnClickListener(v->{prefs.edit().putString("ui:care-circle-person",person).apply();go.accept("Care Circle Access");});}
                 add(r,-2,6);
             }
-            gap(12);add(button("Invite caregiver",()->preview("Invitations require connected shared accounts.")),52,12);
+            gap(12);add(button("Add caregiver",()->notice("Sign in to add caregivers.")),52,12);
             add(button("View activity log",true,()->go.accept("Activity Log")),52);
         }
+    }
+    // ---- 11.1 Care Circle Access Control (live, Firestore pets/{petId}) ----
+    private Runnable circleObserver;
+    protected void careCircle(boolean access){
+        CareCircleRepository repo=CareCircleRepository.get();
+        repo.watch(pet.optString("id"));
+        if(circleObserver==null){
+            // Redraw this screen when the circle changes; stop once the screen is replaced.
+            String shown=activeScreen;boolean[] gone={false};
+            circleObserver=()->{if(!gone[0]&&shown.equals(activeScreen))go.accept(shown);};
+            repo.observe(circleObserver);
+            body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){}
+                @Override public void onViewDetachedFromWindow(View v){gone[0]=true;repo.unobserve(circleObserver);}});
+        }
+        switch(repo.status()){
+            case SIGNED_OUT:sampleCareCircle(access);return;
+            case LOADING:header("Care Circle","People who help care for "+name()+".","More");
+                add(center("Loading care circle…"),-2,20);return;
+            case ERROR:header("Care Circle","People who help care for "+name()+".","More");
+                add(center("Couldn't load the care circle. Check your connection."),-2,16);
+                add(button("Try again",()->{repo.stop();go.accept(activeScreen);}),52);return;
+            case NO_ACCESS:header("Care Circle",null,"More");
+                add(art(R.drawable.pdf_offline_cat,112),112,12);
+                add(center("You don't have access to "+name()+" anymore. Ask the owner to add you to the care circle again."),-2,16);return;
+            case NOT_SHARED:header("Care Circle","People who help care for "+name()+".","More");
+                LinearLayout card=col();card.setBackground(shape());pad(card,16,14);
+                card.addView(text("Only you can see "+name()+"'s profile and records.",15,ink,700));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);
+                card.addView(text("Share "+name()+" to add family members or sitters. You choose exactly what each person can see and do, and you can remove them at any time.",13,sub),lp);
+                add(card,-2,16);
+                add(button("Share with caregivers",()->repo.share(pet.optString("id"),name(),error->{
+                    if(error!=null)notice(error);})),52);return;
+            default:if(access)circlePermissions(repo);else circleMembers(repo);
+        }
+    }
+    private View initialBadge(String name,int size){
+        TextView t=text(name.isEmpty()?"?":name.substring(0,1).toUpperCase(Locale.ROOT),size*0.42f,color("#24192E"),700,true);
+        t.setGravity(Gravity.CENTER);t.setBackground(shape(lavender,size,false));
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return t;}
+    private void circleMembers(CareCircleRepository repo){
+        CareAccess.Circle circle=repo.circle();String me=CareCircleRepository.uid();boolean owner=repo.isOwner();
+        header("Care Circle","People who help care for "+name()+".","More");
+        CareAccess.Member ownerMember=circle.member(circle.ownerId);
+        add(text(owner?"You decide who can see and update "+name()+". Changes apply right away."
+                :"Shared by "+(ownerMember==null?"the owner":ownerMember.name)+". Only the owner can change access.",13,sub),-2,20);
+        sectionLabel("People",8);
+        for(CareAccess.Member m:circle.members){
+            LinearLayout r=row();r.setBackground(shape());pad(r,12,8);r.setMinimumHeight(dp(68));
+            LinearLayout.LayoutParams photo=new LinearLayout.LayoutParams(dp(44),dp(44));photo.rightMargin=dp(14);
+            r.addView(initialBadge(m.name,44),photo);
+            LinearLayout labels=col();labels.addView(text(m.name+(m.uid.equals(me)?" (You)":""),16,ink,700));
+            LinearLayout.LayoutParams detail=new LinearLayout.LayoutParams(-1,-2);detail.topMargin=dp(3);
+            labels.addView(text(m.role+" · "+m.summary(),13,sub),detail);
+            r.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            if(!m.owner){
+                r.addView(icon("Chevron",22));r.setFocusable(true);
+                r.setContentDescription(m.name+", "+m.role+", "+m.summary()+(owner?". Change permissions.":". View permissions."));
+                r.setOnClickListener(v->{prefs.edit().putString("ui:care-circle-uid",m.uid).apply();go.accept("Care Circle Access");});
+            }else r.setContentDescription(m.name+", owner, full access");
+            add(r,-2,6);
+        }
+        if(circle.members.size()==1)add(text("No caregivers yet.",13,sub),-2,6);
+        gap(12);
+        if(owner)add(button("Add caregiver",()->addCaregiverDialog(repo)),52,12);
+        else add(button("Leave care circle",true,coral,()->new AlertDialog.Builder(a).setTitle("Leave "+name()+"'s care circle?")
+                .setMessage("You'll lose access to "+name()+"'s profile and records until the owner adds you again.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Leave",(d,w)->repo.leave(error->{
+                    if(error!=null)notice(error);else notice("You left "+name()+"'s care circle.");})).show()),52,12);
+        add(button("View activity log",true,()->go.accept("Activity Log")),52);
+    }
+    private void circlePermissions(CareCircleRepository repo){
+        CareAccess.Circle circle=repo.circle();boolean owner=repo.isOwner();
+        CareAccess.Member m=circle.member(prefs.getString("ui:care-circle-uid",""));
+        if(m==null||m.owner){header("Care Circle",null,"Care Circle");
+            add(center("This person is no longer in "+name()+"'s care circle."),-2,16);
+            add(button("Back to care circle",()->go.accept("Care Circle")),52);return;}
+        header(m.name+"'s access",m.role+(owner?" · Changes apply right away":" · Set by the owner"),"Care Circle");
+        LinearLayout identity=row();identity.setBackground(shape());pad(identity,14,10);
+        LinearLayout.LayoutParams photo=new LinearLayout.LayoutParams(dp(48),dp(48));photo.rightMargin=dp(14);
+        identity.addView(initialBadge(m.name,48),photo);
+        LinearLayout labels=col();labels.addView(text(m.name,17,ink,700));
+        labels.addView(text("Care for "+name(),13,sub),new LinearLayout.LayoutParams(-1,-2));
+        identity.addView(labels);add(identity,68,20);
+        sectionLabel("Permissions",8);
+        String[][] rows={{CareAccess.VIEW,"Document","Can view pet information and records"},
+                {CareAccess.LOGS,"Edit","Can add and edit care activities"},
+                {CareAccess.REMINDERS,"Bell","Can create and edit reminders"},
+                {CareAccess.DOCUMENTS,"Folder","Can add, edit and delete documents"}};
+        for(int i=0;i<rows.length;i++){String permission=rows[i][0];
+            View r=toggleRow(rows[i][1],CareAccess.label(permission),rows[i][2],m.has(permission),
+                    "circle:unused:"+permission,false,
+                    allowed->repo.setPermission(m.uid,permission,allowed,error->{
+                        if(error!=null){notice(error);go.accept(activeScreen);}}));
+            if(!owner){View toggle=((LinearLayout)r).getChildAt(2);toggle.setEnabled(false);r.setAlpha(0.75f);}
+            add(r,65,i==rows.length-1?12:4);
+        }
+        add(text(owner?"Turning off View Profile & Records hides "+name()+"'s records from "+m.name
+                +". Removing them takes away all access."
+                :"Only the owner can change these permissions.",13,sub),-2,20);
+        if(owner)add(button("Remove from care circle",true,coral,()->new AlertDialog.Builder(a)
+                .setTitle("Remove "+m.name+"?")
+                .setMessage(m.name+" will immediately lose access to "+name()+"'s profile and records.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->repo.removeCaregiver(m.uid,error->{
+                    if(error!=null)notice(error);else{notice(m.name+" was removed.");go.accept("Care Circle");}})).show()),52,12);
+        add(button("View activity log",true,()->go.accept("Activity Log")),52);
+    }
+    private void addCaregiverDialog(CareCircleRepository repo){
+        LinearLayout form=col();pad(form,20,10,20,0);
+        EditText email=new EditText(a);email.setHint("Their PURRFOLIO account email");email.setSingleLine(true);
+        email.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);form.addView(email);
+        TextView roleLabel=text("Role",13,sub);roleLabel.setPadding(0,dp(12),0,dp(4));form.addView(roleLabel);
+        android.widget.RadioGroup roles=new android.widget.RadioGroup(a);
+        for(String role:CareAccess.ROLES){android.widget.RadioButton option=new android.widget.RadioButton(a);
+            option.setId(View.generateViewId());option.setText(role.equals(CareAccess.ROLE_FAMILY)
+                    ?"Family · can view records and log care":"Sitter · can log care only");
+            option.setTag(role);roles.addView(option);if(role.equals(CareAccess.ROLE_FAMILY))roles.check(option.getId());}
+        form.addView(roles);
+        TextView hint=text("You can change their permissions after adding them.",12,sub);hint.setPadding(0,dp(8),0,0);form.addView(hint);
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Add caregiver").setView(form)
+                .setNegativeButton("Cancel",null).setPositiveButton("Add",null).create();
+        dialog.setOnShowListener(shown->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=email.getText().toString().trim();
+            if(!CareAccess.looksLikeEmail(value)){email.setError("Enter a valid email address.");return;}
+            View checked=roles.findViewById(roles.getCheckedRadioButtonId());
+            String role=checked==null?CareAccess.ROLE_FAMILY:(String)checked.getTag();
+            v.setEnabled(false);
+            repo.addCaregiver(value,role,error->{
+                v.setEnabled(true);
+                if(error!=null){email.setError(error);return;}
+                dialog.dismiss();notice("Caregiver added.");});
+        }));
+        dialog.show();
     }
     protected void voiceLog(){header("Voice Log","Describe the care activity in your own words.","Care");
         add(new Waveform(a,primary),90,20);add(button("Record voice",()->recognizeVoice.run()),52,12);

@@ -1,0 +1,23 @@
+rules_version = '2';
+// 11.1 Care Circle Access Control for uploaded pet documents (5.3 Manage Documents).
+// Same checks as firestore.rules: the pet's owner, or a member the owner granted the permission.
+// Not deployed yet: Firebase Storage must be enabled on the project first (see docs/care-circle-access.md).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /pets/{petId}/documents/{docId}/{fileName} {
+      function pet() {
+        return firestore.get(/databases/(default)/documents/pets/$(petId)).data;
+      }
+      function can(permission) {
+        return request.auth != null && (pet().ownerId == request.auth.uid
+          || (request.auth.uid in pet().members
+            && pet().get('access', {}).get(request.auth.uid, {}).get(permission, false) == true));
+      }
+      allow read: if can('view');
+      // Photos and PDFs up to 15 MB; delete has no request.resource.
+      allow write: if can('documents') && (request.resource == null
+        || (request.resource.size < 15 * 1024 * 1024
+          && request.resource.contentType.matches('image/.*|application/pdf')));
+    }
+  }
+}

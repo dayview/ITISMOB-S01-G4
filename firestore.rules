@@ -51,22 +51,80 @@ service cloud.firestore {
     allow write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // 11.1 Care Circle Access Control. A shared pet is pets/{petId} with:
+    //   ownerId  the creator; has every permission and is the only one who changes access
+    //   members  uids allowed to open the pet (the "my pets" query uses array-contains)
+    //   access   map uid -> {name, role, view, logs, reminders, documents} chosen by the owner
+    // Records below the pet are readable only with "view" and writable only with the matching
+    // permission. CareAccess.java mirrors these checks for the UI; storage.rules repeats them for files.
     match /pets/{petId} {
-      function isMember() {
-        return request.auth != null &&
-          request.auth.uid in get(/databases/$(database)/documents/pets/$(petId)).data.members;
+      function signedIn() { return request.auth != null; }
+      function petData() { return get(/databases/$(database)/documents/pets/$(petId)).data; }
+      function isOwnerOf(d) { return signedIn() && d.ownerId == request.auth.uid; }
+      function isMemberOf(d) { return signedIn() && d.members is list && request.auth.uid in d.members; }
+      function can(d, permission) {
+        return isOwnerOf(d) || (isMemberOf(d)
+          && d.get('access', {}).get(request.auth.uid, {}).get(permission, false) == true);
       }
-      function isMemberAfter() {
-        return request.auth != null &&
-          request.auth.uid in getAfter(/databases/$(database)/documents/pets/$(petId)).data.members;
+      // Members may read the pet document (name + who has which permission) so they can see their own
+      // access; the pet's records need "view". A missing pet can be checked, so the owner can share it.
+      allow get: if (resource == null && signedIn()) || (resource != null && isMemberOf(resource.data));
+      allow list: if isMemberOf(resource.data);
+      // Sharing starts with the owner alone.
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.get('access', {}) == {}
+        && request.resource.data.keys().hasOnly(['name', 'ownerId', 'ownerName', 'members', 'access'])
+        && request.resource.data.get('name', 'Pet') is string && request.resource.data.get('name', 'Pet').size() <= 120;
+      // The owner authorizes caregivers: every access entry must belong to a member, the owner stays a
+      // member, and ownership can't be handed over.
+      function ownerUpdate() {
+        return isOwnerOf(resource.data)
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.members is list
+          && request.auth.uid in request.resource.data.members
+          && request.resource.data.members.size() <= 20
+          && request.resource.data.get('access', {}).keys().hasOnly(request.resource.data.members);
       }
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid && request.auth.uid in request.resource.data.members;
-      allow read, update: if request.auth != null && request.auth.uid in resource.data.members;
-      allow delete: if request.auth != null && request.auth.uid == resource.data.ownerId;
+      // A caregiver may only remove themselves (leave); nothing else changes.
+      function caregiverLeaves() {
+        return isMemberOf(resource.data) && !isOwnerOf(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'access'])
+          && request.resource.data.members == resource.data.members.removeAll([request.auth.uid])
+          && !(request.auth.uid in request.resource.data.get('access', {}))
+          && request.resource.data.get('access', {}).diff(resource.data.get('access', {})).affectedKeys()
+               .hasOnly([request.auth.uid]);
+      }
+      allow update: if ownerUpdate() || caregiverLeaves();
+      allow delete: if isOwnerOf(resource.data);
 
+      match /reminders/{id} {
+        allow read: if can(petData(), 'view');
+        allow create, delete: if can(petData(), 'reminders');
+        // Marking a reminder done is care logging, so "logs" may stamp lastDoneAt and nothing else.
+        allow update: if can(petData(), 'reminders')
+          || (can(petData(), 'logs')
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastDoneAt']));
+      }
+      match /documents/{id} {
+        allow read: if can(petData(), 'view');
+        allow write: if can(petData(), 'documents');
+      }
+      match /logs/{id} {
+        allow read: if can(petData(), 'view');
+        allow write: if can(petData(), 'logs');
+      }
+      // 11.2 activity log: any member can add an entry under their own uid; nobody can rewrite history.
+      match /activity/{id} {
+        allow read: if can(petData(), 'view');
+        allow create: if isMemberOf(petData()) && request.resource.data.authorId == request.auth.uid;
+        allow update, delete: if false;
+      }
+      // Anything else under the pet: readable with "view", writable by the owner only.
       match /{sub}/{doc} {
-        allow read: if isMember();
-        allow write: if isMemberAfter();
+        allow read: if can(petData(), 'view');
+        allow write: if isOwnerOf(petData()) && sub != 'activity';
       }
     }
     // Add this match block inside the existing Firestore
