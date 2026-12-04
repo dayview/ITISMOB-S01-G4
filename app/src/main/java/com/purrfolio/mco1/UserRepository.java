@@ -71,6 +71,31 @@ public class UserRepository {
     }
 
     /**
+     * Fills in a profile that has no name or email, so the account can be found by email (11.1 Add caregiver).
+     * Accounts made outside the app's sign-up, or whose sign-up write was lost, have no users/{uid} document.
+     * Pass what load() returned; existing values are never overwritten. Returns null when nothing is missing.
+     */
+    public Task<Void> fillMissing(String uid, Map<String, Object> existing, String fullName, String email) {
+        Map<String, Object> fields = missingFields(existing, fullName, email);
+        if (fields.isEmpty()) return null;
+        if (existing == null || existing.isEmpty()) {
+            fields.put("createdAt", FieldValue.serverTimestamp());
+            fields.put("notifications", new HashMap<>(NOTIFICATION_DEFAULTS));
+        }
+        return update(uid, fields);
+    }
+
+    /** The fullName and email values to add: only those the profile lacks and the sign-in account has. */
+    static Map<String, Object> missingFields(Map<String, Object> existing, String fullName, String email) {
+        Map<String, Object> fields = new HashMap<>();
+        if (isBlank(existing == null ? null : existing.get("fullName")) && !isBlank(fullName)) fields.put("fullName", fullName.trim());
+        if (isBlank(existing == null ? null : existing.get("email")) && !isBlank(email)) fields.put("email", email.trim());
+        return fields;
+    }
+
+    private static boolean isBlank(Object value) { return !(value instanceof String) || ((String) value).trim().isEmpty(); }
+
+    /**
      * Merges only the given fields. Note: set(merge) does NOT treat dots as paths, so "notifications.tips"
      * would create a field literally named that; nested maps (see setNotification) are merged instead.
      */
