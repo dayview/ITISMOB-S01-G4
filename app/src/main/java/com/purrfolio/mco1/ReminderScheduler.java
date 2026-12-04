@@ -12,7 +12,7 @@ public final class ReminderScheduler {
     public static final String ACTION_GIVEN = "com.purrfolio.mco1.ACTION_GIVEN";
     private static String nz(String s) { return s == null ? "" : s; }
     public static Intent intentFor(Context context, Reminder r) {
-        Intent i = new Intent(context, ReminderScheduler.class);
+        Intent i = new Intent(context, ReminderReceiver.class);
         i.putExtra("id", r.id);
         i.putExtra("petId", r.petId);
         i.putExtra("petName", r.petName);

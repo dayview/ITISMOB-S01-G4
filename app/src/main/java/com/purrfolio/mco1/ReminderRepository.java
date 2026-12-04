@@ -20,8 +20,37 @@ public final class ReminderRepository {
 
     public interface RemindersCallback { void onResult(List<Reminder> reminders); }
     public interface PetsCallback { void onResult(List<PetRef> pets); }
+    /* null on success, otherwise a message to show the user */
+    public interface SaveCallback { void onDone(String error); }
     private static CollectionReference col(String petId) {
         return FirebaseFirestore.getInstance().collection("pets").document(petId).collection("reminders");
+    }
+    private static DocumentReference pet(String petId) {
+        return FirebaseFirestore.getInstance().collection("pets").document(petId);
+    }
+
+    /* the pets/{petId} shape CareCircleRepository.share() creates, owned by uid */
+    static Map<String, Object> newPetDoc(String petName, String uid, String ownerName) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("name", petName == null || petName.trim().isEmpty() ? "Pet" : petName.trim());
+        data.put("ownerId", uid);
+        data.put("ownerName", ownerName);
+        data.put("members", Collections.singletonList(uid));
+        data.put("access", new HashMap<String, Object>());
+        return data;
+    }
+
+    /* firestore.rules needs pets/{petId} to exist before it allows a reminder write underneath it;
+       a pet that was never shared has no such document, so create it (owned by the signed-in user)
+       before the first reminder is saved for it. */
+    private static void ensurePetDoc(String petId, String petName, String uid, SaveCallback callback) {
+        pet(petId).get().addOnCompleteListener(task -> {
+            if (!task.isSuccessful()) { callback.onDone("Couldn't reach the server. Check your connection and try again."); return; }
+            DocumentSnapshot snap = task.getResult();
+            if (snap != null && snap.exists()) { callback.onDone(null); return; }
+            pet(petId).set(newPetDoc(petName, uid, CareWrites.authorName())).addOnCompleteListener(created ->
+                    callback.onDone(created.isSuccessful() ? null : "Couldn't set up this pet for reminders. Please try again."));
+        });
     }
 
     private static void readInto(List<Reminder> out, Iterable<? extends DocumentSnapshot> docs, PetRef pet) {
@@ -34,11 +63,18 @@ public final class ReminderRepository {
         }
     }
 
-    /* creates the reminder or updates it. the new id is written into r.id. */
-    public static void save(Reminder r) {
-        DocumentReference doc = (r.id == null || r.id.isEmpty()) ? col(r.petId).document() : col(r.petId).document(r.id);
-        r.id = doc.getId();
-        doc.set(r.toMap(), SetOptions.merge());
+    /* creates the reminder or updates it. the new id is written into r.id. reports null on success,
+       otherwise a message to show the user (for example, when they're signed out). */
+    public static void save(Reminder r, SaveCallback callback) {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) { callback.onDone("Sign in to add reminders."); return; }
+        ensurePetDoc(r.petId, r.petName, user.getUid(), error -> {
+            if (error != null) { callback.onDone(error); return; }
+            DocumentReference doc = (r.id == null || r.id.isEmpty()) ? col(r.petId).document() : col(r.petId).document(r.id);
+            r.id = doc.getId();
+            doc.set(r.toMap(), SetOptions.merge()).addOnCompleteListener(task ->
+                    callback.onDone(task.isSuccessful() ? null : "Couldn't save this reminder. Please try again."));
+        });
     }
 
     public static void delete(Reminder r) {
