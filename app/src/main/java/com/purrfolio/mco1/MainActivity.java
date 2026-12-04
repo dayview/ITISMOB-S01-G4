@@ -290,10 +290,16 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
         for(JSONObject pet:pets)if(pet.optString("name").equals(entry.optString("pet")))return petId(pet);return "";}
     private SafeJson newLog(JSONObject pet,String kind,String detail){return newLog(pet,kind,detail,"text",System.currentTimeMillis());}
     private SafeJson newLog(JSONObject pet,String kind,String detail,String source){return newLog(pet,kind,detail,source,System.currentTimeMillis());}
-    private SafeJson newLog(JSONObject pet,String kind,String detail,String source,long occurredAt){return new SafeJson()
+    /** Every new care log is built here and saved right after, so 11.2 records it here once for all four ways of logging. */
+    private SafeJson newLog(JSONObject pet,String kind,String detail,String source,long occurredAt){
+        CareWrites.activityIfShared(petId(pet),"Logged "+kind,shortDetail(detail));
+        return new SafeJson()
             .put("id",UUID.randomUUID().toString()).put("petId",petId(pet)).put("pet",pet.optString("name"))
             .put("kind",kind).put("text",detail).put("source",source).put("occurredAt",Long.valueOf(occurredAt))
             .put("date",new SimpleDateFormat("MMM d, yyyy · h:mm a",Locale.getDefault()).format(new Date(occurredAt)));}
+    /** Activity log detail: the first 80 characters of a care note. */
+    private static String shortDetail(String text){String t=text==null?"":text.trim().replaceAll("\\s+"," ");
+        return t.length()>80?t.substring(0,79)+"…":t;}
     private String petName(){return selectedPet().optString("name","Mochi");}
     private void note(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     private void editPetPhoto(){
@@ -496,6 +502,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
             pet.writeInto(pets.get(index));petIndex=index;   // keeps keys other people added
             if(draft!=null&&!draft.originalPhotoUri.trim().isEmpty()&&!draft.originalPhotoUri.equals(pet.photoUri))
                 PetPhotoStore.deleteIfOurs(this,draft.originalPhotoUri);
+            CareWrites.activityIfShared(pet.id,"Edited pet profile",pet.name);
         }
         petDraft=null;   // null BEFORE render, or discardPetDraft() deletes the photo we just saved
         formBackHandler=null;
@@ -581,6 +588,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
                 .setPositiveButton("Save",(d,w)->{String value=binding.detail.getText().toString().trim();
                     if(value.isEmpty()){note("Add a short care note first.");return;}
                     put(put(entry,"kind",binding.category.getSelectedItem().toString()),"text",value);
+                    CareWrites.activityIfShared(entryPetId(entry),"Edited care log",entry.optString("kind")+" · "+shortDetail(value));
                     save();render("Care History");}).setNegativeButton("Cancel",null).show();
     }
     private void confirmDelete(JSONObject entry){
@@ -588,6 +596,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
                 .setMessage("This removes the entry and its audio from this device.")
                 .setPositiveButton("Delete",(d,w)->{String audio=entry.optString("audioFile");
                     if(!audio.isEmpty())new File(getFilesDir(),audio).delete();
+                    CareWrites.activityIfShared(entryPetId(entry),"Deleted care log",entry.optString("kind"));
                     logs.remove(entry);save();render("Care History");}).setNegativeButton("Cancel",null).show();
     }
     private void recognizeVoice(){
@@ -782,6 +791,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
                 java.io.File saved=DocumentFileStore.fileFor(MainActivity.this,path);
                 LocalDocumentRepository.inPreferences(preferences).add(new LocalDocument(id,petId,title,type,
                         picked.fileName,path,System.currentTimeMillis(),saved==null?0:saved.length()));
+                CareWrites.activityIfShared(petId,"Added document",title.trim()+" · "+DocumentRules.typeOrDefault(type));
                 note("Document saved on this phone.");
                 return null;}
             @Override public void close(){navigateBack();}
