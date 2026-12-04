@@ -28,13 +28,19 @@ public final class CareCircleRepository {
     private CareCircleRepository() { }
 
     /** What the screen should show for the watched pet. */
-    public enum Status { SIGNED_OUT, LOADING, NOT_SHARED, READY, NO_ACCESS, ERROR }
+    /**
+     * UNCONFIRMED: reading the pet was refused and this user was never seen in its circle. Either the pet isn't
+     * shared yet (rules that refuse reads of a missing pet, such as the ones deployed before 11.1, answer that way)
+     * or someone else shares it. NO_ACCESS is kept for a member who was removed while watching.
+     */
+    public enum Status { SIGNED_OUT, LOADING, NOT_SHARED, UNCONFIRMED, READY, NO_ACCESS, ERROR }
     /** null on success, otherwise a message to show the user */
     public interface Done { void onDone(String error); }
 
     private final List<Runnable> observers = new ArrayList<>();
     private ListenerRegistration listener;
     private String petId = "";
+    private String watchedUser = "";
     private Status status = Status.SIGNED_OUT;
     private CareAccess.Circle circle;
 
@@ -67,15 +73,19 @@ public final class CareCircleRepository {
             notifyObservers();
             return;
         }
-        if (key.equals(petId) && listener != null) return;
+        // Same pet and same account: keep the listener. Another account on this phone needs its own read.
+        if (key.equals(petId) && user.equals(watchedUser) && listener != null) return;
         stop();
         petId = key;
+        watchedUser = user;
         status = Status.LOADING;
+        boolean[] wasMember = {false};
         listener = pet(key).addSnapshotListener((snap, error) -> {
             if (!key.equals(petId)) return;
             if (error != null) {
-                // Rules deny reading a pet you aren't a member of (or were just removed from).
-                status = error.getCode() == FirebaseFirestoreException.Code.PERMISSION_DENIED ? Status.NO_ACCESS : Status.ERROR;
+                // Rules deny reading a pet you aren't a member of. Only call it lost access if you were a member.
+                status = error.getCode() != FirebaseFirestoreException.Code.PERMISSION_DENIED ? Status.ERROR
+                        : wasMember[0] ? Status.NO_ACCESS : Status.UNCONFIRMED;
                 circle = null;
             } else if (snap == null || !snap.exists()) {
                 status = Status.NOT_SHARED;
@@ -83,6 +93,7 @@ public final class CareCircleRepository {
             } else {
                 circle = read(snap);
                 status = circle.member(uid()) == null ? Status.NO_ACCESS : Status.READY;
+                if (status == Status.READY) wasMember[0] = true;
             }
             notifyObservers();
         });
@@ -102,6 +113,7 @@ public final class CareCircleRepository {
         if (listener != null) listener.remove();
         listener = null;
         petId = "";
+        watchedUser = "";
         circle = null;
     }
 
@@ -118,6 +130,8 @@ public final class CareCircleRepository {
         pet(id).set(data).addOnCompleteListener(task -> {
             if (!task.isSuccessful()) { done.onDone(message(task.getException(), "Couldn't share this pet. Please try again.")); return; }
             CareWrites.activity(id, "Started sharing", data.get("name") + " can now have caregivers");
+            // A refused read ends the Firestore listener, so start a fresh one to pick up the new pet.
+            if (status == Status.UNCONFIRMED && id.equals(petId)) { stop(); watch(id); }
             done.onDone(null);
         });
     }

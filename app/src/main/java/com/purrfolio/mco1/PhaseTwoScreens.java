@@ -639,6 +639,15 @@ public class PhaseTwoScreens {
                 add(card,-2,16);
                 add(button("Share with caregivers",()->repo.share(pet.optString("id"),name(),error->{
                     if(error!=null)notice(error);})),52);return;
+            case UNCONFIRMED:header("Care Circle","People who help care for "+name()+".","More");
+                LinearLayout unsure=col();unsure.setBackground(shape());pad(unsure,16,14);
+                unsure.addView(text("Couldn't check sharing for "+name()+".",15,ink,700));
+                LinearLayout.LayoutParams unsureLp=new LinearLayout.LayoutParams(-1,-2);unsureLp.topMargin=dp(6);
+                unsure.addView(text(name()+" may not be shared yet. If it's your pet, share it to add family members or sitters. If someone else shares "+name()+" with you, ask them to add you.",13,sub),unsureLp);
+                add(unsure,-2,16);
+                add(button("Share with caregivers",()->repo.share(pet.optString("id"),name(),error->{
+                    if(error!=null)notice(error);})),52,10);
+                add(button("Try again",true,()->{repo.stop();go.accept(activeScreen);}),52);return;
             default:if(access)circlePermissions(repo);else circleMembers(repo);
         }
     }

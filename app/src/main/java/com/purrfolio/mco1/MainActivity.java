@@ -333,7 +333,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
             case "Add Document":showAddDocument();return;
             case "Pet Passport":showPassport();return;
             case "Pet Timeline":showTimeline();return;
-            case "Care Circle":showCareCircle();return;}
+            // Signed in: 11.1's Firestore Care Circle in PhaseTwoScreens. Signed out: 3.1's invites saved on this phone.
+            case "Care Circle":if(auth.getCurrentUser()==null){showCareCircle();return;}break;}
         if(ReferenceScreens.destinations.contains(destination)){
             View view=new ReferenceScreens(this,selectedPet(),target->{render(target);},
                     ()->{choosePet();},()->{editPetPhoto();},
