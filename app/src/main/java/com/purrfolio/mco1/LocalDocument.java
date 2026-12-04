@@ -57,6 +57,11 @@ public final class LocalDocument {
         return json;
     }
 
+    /** 5.3 Manage Documents: the same document with a new title and type. The file and dates stay. */
+    public LocalDocument withDetails(String newTitle, String newType) {
+        return new LocalDocument(id, petId, newTitle, newType, fileName, path, addedAt, sizeBytes);
+    }
+
     /** The label of the filter chip on the documents screen that this document belongs under. */
     public String tabLabel() {
         switch (type) {

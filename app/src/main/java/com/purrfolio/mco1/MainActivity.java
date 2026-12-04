@@ -766,7 +766,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
     private void showDocuments(){
         ScreenDocumentsBinding binding=ScreenDocumentsBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());
         applyLegacyInsets(binding.documentsRoot);bindLegacyHeader(binding.header,"Documents");bindCareDock(binding.bottomNav,"Browse Records");
-        new DocumentsScreen(this,binding,currentPet()).bind();}
+        new DocumentsScreen(this,binding,currentPet(),()->render("Add Document")).bind();}
     /** 5.1 add form. Opened with render("Add Document"); the list stays on "Paperless Inbox". */
     private void showAddDocument(){
         PaperlessInboxScreen.Host host=new PaperlessInboxScreen.Host(){
