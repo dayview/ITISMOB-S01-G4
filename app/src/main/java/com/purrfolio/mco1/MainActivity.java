@@ -10,9 +10,13 @@ import android.content.res.Configuration;
 import android.graphics.PorterDuff;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -142,6 +146,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
                 if(task.isSuccessful())data.putAll(task.getResult());
                 cacheProfile(data);
                 screenHistory.clear();render("Home",false);
+                scheduleBackup(1000);   // 10.1: logs saved while signed out go to this account now
             }),MainActivity.this::note));
         }
         @Override public void sendPasswordReset(String email){
@@ -262,6 +267,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
         preferences=getSharedPreferences("purrfolio_demo",MODE_PRIVATE);
         night=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         restore();
+        startCareBackup();
         if(state!=null){ArrayList<String> history=state.getStringArrayList("screenHistory");if(history!=null)screenHistory.addAll(history);
             petDraft=PetDraft.fromBundle(state.getBundle("petDraft"));}
         String destination=state==null?null:state.getString("screen");
@@ -271,6 +277,33 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
         // Skip Welcome when Firebase still has a signed-in user from last time.
         String start=auth.getCurrentUser()!=null?"Home":"Welcome";
         render(destination==null?start:destination,false);
+    }
+    // ---- 10.1 Offline Care Mode: care logs are saved here first and copied to the cloud when online ----
+    private final Handler backupHandler=new Handler(Looper.getMainLooper());
+    private final Runnable backupNow=()->CareBackup.get().run();
+    private ConnectivityManager.NetworkCallback backupNetwork;
+    private final CareBackup.Host backupHost=new CareBackup.Host(){
+        @Override public List<JSONObject> logs(){return logs;}
+        @Override public String petName(String id){for(JSONObject pet:pets)if(petId(pet).equals(id))return pet.optString("name");return "";}
+        @Override public void persist(){save();}
+    };
+    private void startCareBackup(){
+        CareBackup.get().attach(this,preferences,backupHost);
+        ConnectivityManager manager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        if(manager!=null){
+            // Back up shortly after the connection returns; the wait lets the network finish connecting.
+            backupNetwork=new ConnectivityManager.NetworkCallback(){
+                @Override public void onAvailable(Network network){scheduleBackup(3000);}};
+            try{manager.registerDefaultNetworkCallback(backupNetwork);}catch(RuntimeException error){backupNetwork=null;}
+        }
+        scheduleBackup(1000);
+    }
+    private void scheduleBackup(long delayMs){backupHandler.removeCallbacks(backupNow);backupHandler.postDelayed(backupNow,delayMs);}
+    private void stopCareBackup(){
+        backupHandler.removeCallbacks(backupNow);
+        ConnectivityManager manager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        if(manager!=null&&backupNetwork!=null)try{manager.unregisterNetworkCallback(backupNetwork);}catch(RuntimeException ignored){}
+        backupNetwork=null;CareBackup.get().detach(backupHost);
     }
     @Override protected void onResume(){super.onResume();
         // Picks up email verification done in the browser; the result shows the next time Profile is drawn.
@@ -615,7 +648,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
             List<String> parts=new ArrayList<>();String amount=binding.amount.getText().toString().trim();
             if(!amount.isEmpty())parts.add(amount);parts.add("at "+binding.time.getText().toString().trim());parts.add(transcript);
             logs.add(0,newLog(pet,binding.activity.getSelectedItem().toString(),String.join(" · ",parts),"voice")
-                    .put("transcript",transcript));save();dialog.dismiss();note("Care log saved on this device.");render("Care History");
+                    .put("transcript",transcript).put("amount",amount));save();dialog.dismiss();note("Care log saved on this device.");render("Care History");
         }));dialog.show();
     }
     private List<JSONObject> soundRows(){List<JSONObject> result=new ArrayList<>();String id=petId(selectedPet());
@@ -652,7 +685,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
         try{player=new MediaPlayer();player.setDataSource(file.getAbsolutePath());player.prepare();
             player.setOnCompletionListener(done->{done.release();player=null;});player.start();
         }catch(Exception error){note("Could not play this recording.");}}
-    @Override protected void onDestroy(){if(recorder!=null)recorder.release();
+    @Override protected void onDestroy(){stopCareBackup();if(recorder!=null)recorder.release();
         if(recordingFile!=null)recordingFile.delete();if(player!=null)player.release();super.onDestroy();}
     private void setSystemBars(int color){WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         getWindow().setStatusBarColor(getColor(color));getWindow().setNavigationBarColor(getColor(color));
@@ -741,7 +774,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
             save();}}
     private String json(List<JSONObject> items){JSONArray array=new JSONArray();for(JSONObject item:items)array.put(item);return array.toString();}
     private void save(){if(preferences==null)return;preferences.edit().putString("pets",json(pets)).putString("logs",json(logs))
-            .putString("reminders",json(reminders)).apply();}
+            .putString("reminders",json(reminders)).apply();
+        scheduleBackup(1500);}   // 10.1: a new care log is copied up soon after it is saved, when online
     @Override public void onBackPressed(){if(screenHistory.isEmpty()&&(screen.equals("Home")||screen.equals("Welcome")))super.onBackPressed();
         else navigateBack();}
     private List<PetRef> petRefs(){

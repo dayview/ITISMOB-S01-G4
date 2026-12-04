@@ -1079,8 +1079,8 @@ public class PhaseTwoScreens {
         statusText.addView(text("Connection checked when this page opened",12,sub));
         status.addView(statusText);add(status,-2,16);
 
-        add(text("Care logs are saved on this device and remain available without internet. They are not queued for cloud sync.",
-                14,sub),-2,24);
+        add(text("Care logs are saved on this device first, so you can log care without internet.",14,sub),-2,16);
+        backupCard(online);
         String petId=pet.optString("id","");
         List<PetRecord> local=RecordSearch.filter(RecordSearch.fromCareLogs(logs),petId,null,
                 RecordSearch.DateRange.ALL,"");
@@ -1098,6 +1098,42 @@ public class PhaseTwoScreens {
         add(button(local.isEmpty()?"Log care":"View care history",
                 ()->go.accept(local.isEmpty()?"Care":"Care History")),52,10);
         if(!local.isEmpty())add(button("Browse and export records",true,()->go.accept("Browse Records")),52);
+    }
+    // ---- 10.1 cloud backup status (CareBackup) ----
+    private Runnable backupObserver;
+    private void backupCard(boolean online){
+        CareBackup backup=CareBackup.get();
+        if(backupObserver==null){
+            // Redraw when a backup run starts or ends; stop once this screen is replaced.
+            String shown=activeScreen;boolean[] gone={false};
+            backupObserver=()->{if(!gone[0]&&shown.equals(activeScreen))go.accept(shown);};
+            backup.observe(backupObserver);
+            body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){}
+                @Override public void onViewDetachedFromWindow(View v){gone[0]=true;backup.unobserve(backupObserver);}});
+        }
+        LinearLayout card=col();card.setBackground(shape());pad(card,16,14);
+        card.addView(text("Cloud backup",16,ink,700));
+        int pending=backup.pending(),skipped=backup.skipped();
+        String state;
+        if(!CareBackup.signedIn())state="Sign in to back up care logs to your account. Until then they stay on this phone.";
+        else if(backup.running())state="Backing up "+pending+" care log"+(pending==1?"":"s")+"…";
+        else if(pending>0)state=pending+" care log"+(pending==1?"":"s")+" waiting to back up"
+                +(online?".":". They'll be backed up when you're online.");
+        else state="All care logs are backed up.";
+        LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,-2);line.topMargin=dp(5);
+        card.addView(text(state,13,sub),line);
+        long last=backup.lastBackupAt();
+        if(last>0)card.addView(text("Last checked "+new SimpleDateFormat("MMM d, h:mm a",Locale.US).format(new java.util.Date(last)),12,sub),line);
+        if(skipped>0)card.addView(text(skipped+" care log"+(skipped==1?" is":"s are")+" missing details the cloud needs and stay"
+                +(skipped==1?"s":"")+" on this phone only.",12,sub),line);
+        if(backup.lastProblem()!=null)card.addView(text(backup.lastProblem(),12,coral),line);
+        card.addView(text("New care logs are copied once. Later edits and deletes stay on this phone.",12,sub),line);
+        add(card,-2,10);
+        if(CareBackup.signedIn()&&pending>0&&!backup.running()){
+            if(online)add(button("Back up now",()->backup.run()),52,24);
+            else add(text("Connect to the internet to back up.",13,sub),-2,24);
+        }else gap(14);
     }
     private static final class ActivityEntry {
         final String title,detail,by,kind,type;final boolean yesterday;
