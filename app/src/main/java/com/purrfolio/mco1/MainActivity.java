@@ -139,7 +139,10 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host 
             if(!beginAccountTask())return;
             auth.logIn(email,password,accountTask(user->users.load(user.getUid()).addOnCompleteListener(task->{
                 Map<String,Object> data=new HashMap<>();data.put("fullName",user.getDisplayName());data.put("email",user.getEmail());
-                if(task.isSuccessful())data.putAll(task.getResult());
+                if(task.isSuccessful()){
+                    // Only after a real read: a failed one (offline) must not look like a missing profile.
+                    users.fillMissing(user.getUid(),task.getResult(),user.getDisplayName(),user.getEmail());
+                    data.putAll(task.getResult());}
                 cacheProfile(data);
                 screenHistory.clear();render("Home",false);
             }),MainActivity.this::note));
