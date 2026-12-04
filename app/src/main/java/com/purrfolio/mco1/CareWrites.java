@@ -38,6 +38,22 @@ public class CareWrites {
         pet(petId).collection("activity").add(m);
     }
 
+    /**
+     * 11.2: logs an action only when the pet is shared and the signed-in user is in its circle. Pets that
+     * aren't shared stay on the phone, so their details are not sent anywhere. The check needs a read;
+     * offline or refused means nothing is logged.
+     */
+    public static void activityIfShared(String petId, String action, String detail) {
+        String user = authorId();
+        if (user.isEmpty() || petId == null || petId.trim().isEmpty()) return;
+        pet(petId).get().addOnSuccessListener(snap -> {
+            Object members = snap.get("members");
+            if (snap.exists() && members instanceof java.util.List && ((java.util.List<?>) members).contains(user)) {
+                activity(petId, action, detail);
+            }
+        });
+    }
+
     /* a care log entry */
     public static void careLog(String petId, String petName, String type, String amount, String note, long whenMillis) {
         Map<String, Object> m = new HashMap<>();

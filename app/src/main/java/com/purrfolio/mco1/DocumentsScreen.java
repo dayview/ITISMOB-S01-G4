@@ -122,7 +122,10 @@ public final class DocumentsScreen {
     /** Record first, then the file: a failed file delete leaves an unseen leftover, never a row that points at nothing. */
     private void deleteLocal(LocalDocument d) {
         LocalDocument removed = localRepository().remove(d.id);
-        if (removed != null) DocumentFileStore.delete(activity, removed.path);
+        if (removed != null) {
+            DocumentFileStore.delete(activity, removed.path);
+            CareWrites.activityIfShared(removed.petId, "Deleted document", removed.title);
+        }
         render();
     }
 

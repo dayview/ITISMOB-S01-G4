@@ -1247,7 +1247,82 @@ public class PhaseTwoScreens {
         ActivityEntry(String title,String detail,String by,String kind,String type,boolean yesterday){
             this.title=title;this.detail=detail;this.by=by;this.kind=kind;this.type=type;this.yesterday=yesterday;}
     }
-    protected void activityLog(){header("Care Circle Activity Log","Track who did what and when.","Care Circle Access");
+    // ---- 11.2 Care Circle Activity Log (live, Firestore pets/{petId}/activity) ----
+    private Runnable activityObserver;
+    private static final String ACTIVITY_FILTER_KEY="ui:activity-filter";
+    protected void activityLog(){
+        if(CareCircleRepository.uid().isEmpty()){sampleActivityLog();return;}
+        String petId=pet.optString("id");
+        CareCircleRepository circleRepo=CareCircleRepository.get();ActivityRepository log=ActivityRepository.get();
+        // Start the listeners before observing them, so starting one doesn't redraw this screen while it is being built.
+        circleRepo.watch(petId);
+        boolean canView=circleRepo.status()==CareCircleRepository.Status.READY&&circleRepo.can(CareAccess.VIEW);
+        if(canView)log.watch(petId);
+        if(activityObserver==null){
+            String shown=activeScreen;boolean[] gone={false};
+            activityObserver=()->{if(!gone[0]&&shown.equals(activeScreen))go.accept(shown);};
+            circleRepo.observe(activityObserver);log.observe(activityObserver);
+            body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){}
+                @Override public void onViewDetachedFromWindow(View v){gone[0]=true;
+                    circleRepo.unobserve(activityObserver);log.unobserve(activityObserver);}});
+        }
+        header("Care Circle Activity Log","Who did what for "+name()+", and when.","Care Circle");
+        Runnable retry=()->{circleRepo.stop();log.stop();go.accept(activeScreen);};
+        switch(circleRepo.status()){
+            case SIGNED_OUT:case LOADING:add(center("Loading activity…"),-2,20);return;
+            case NOT_SHARED:case UNCONFIRMED:
+                add(center(name()+" isn't shared yet. Activity is recorded once you share "+name()+" in Care Circle."),-2,16);
+                add(button("Go to Care Circle",()->go.accept("Care Circle")),52);return;
+            case NO_ACCESS:add(center("You don't have access to "+name()+" anymore."),-2,16);return;
+            case ERROR:add(center("Couldn't load the activity log. Check your connection."),-2,16);
+                add(button("Try again",retry),52);return;
+            default:break;
+        }
+        String noPermission="The owner hasn't let you view "+name()+"'s records, so you can't see this log.";
+        if(!canView){add(center(noPermission),-2,16);return;}
+        switch(log.status()){
+            case DENIED:add(center(noPermission),-2,16);return;
+            case ERROR:add(center("Couldn't load the activity log. Check your connection."),-2,16);
+                add(button("Try again",retry),52);return;
+            case READY:break;
+            default:add(center("Loading activity…"),-2,20);return;
+        }
+        String saved=prefs.getString(ACTIVITY_FILTER_KEY,ActivityLog.ALL);
+        String filter=ActivityLog.FILTERS.contains(saved)?saved:ActivityLog.ALL;
+        TextView chooseFilter=button(filter,true,()->new AlertDialog.Builder(a).setTitle("Filter activities")
+                .setItems(ActivityLog.FILTERS.toArray(new String[0]),(dialog,index)->{
+                    prefs.edit().putString(ACTIVITY_FILTER_KEY,ActivityLog.FILTERS.get(index)).apply();
+                    go.accept(activeScreen);}).show());
+        chooseFilter.setContentDescription("Showing "+filter+". Change filter");
+        add(chooseFilter,48,16);
+        List<ActivityLog.Entry> all=log.entries();
+        List<ActivityLog.Entry> matching=ActivityLog.filter(all,filter);
+        if(matching.isEmpty()){
+            add(center(all.isEmpty()?"No activity yet. Changes to "+name()+"'s care circle, reminders, care logs, documents and profile appear here."
+                    :"No "+filter.toLowerCase(Locale.ROOT)+" activity yet."),-2,16);
+            return;
+        }
+        java.util.TimeZone zone=java.util.TimeZone.getDefault();String me=CareCircleRepository.uid();
+        for(Map.Entry<String,List<ActivityLog.Entry>> day:ActivityLog.byDay(matching,System.currentTimeMillis(),zone).entrySet()){
+            sectionLabel(day.getKey(),8);
+            for(ActivityLog.Entry e:day.getValue()){
+                LinearLayout r=row();r.setBackground(shape());pad(r,12,9);
+                LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(34),dp(38));iconParams.rightMargin=dp(12);
+                r.addView(icon(ActivityLog.iconFor(e.category()),30),iconParams);
+                LinearLayout copy=col();copy.addView(text(e.action,14,ink,700));
+                String time=ActivityLog.timeLabel(e.timestamp,zone);
+                copy.addView(text(time+(e.detail.isEmpty()?"":" · "+e.detail)+"\nby "+e.by(me),12,sub));
+                r.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+                r.setContentDescription(e.action+(e.detail.isEmpty()?"":", "+e.detail)+", by "+e.by(me)+", "+day.getKey()+" at "+time);
+                add(r,-2,5);
+            }
+        }
+        if(all.size()>=ActivityRepository.LIMIT)
+            add(text("Showing the "+ActivityRepository.LIMIT+" most recent entries.",12,sub),-2,12);
+    }
+    /** Signed out: the original sample screen, clearly labeled. */
+    private void sampleActivityLog(){header("Care Circle Activity Log","Sign in to see who did what and when.","Care Circle");
         List<String> filters=Arrays.asList("All Activities","Care Logs","Documents","Reminders","Profile");
         String[] selected={"All Activities"};TextView chooseFilter=button(selected[0],true,()->{});add(chooseFilter,48,16);
         LinearLayout results=col();add(results);
