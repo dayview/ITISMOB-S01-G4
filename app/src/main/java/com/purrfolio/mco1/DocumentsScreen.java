@@ -4,12 +4,19 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
@@ -30,14 +37,17 @@ public final class DocumentsScreen {
     private final Activity activity;
     private final ScreenDocumentsBinding binding;
     private final PetRef current;
+    private final Runnable onAdd;
     private final TextView[] chips;
     private final Runnable observer = this::render;
     private String filter = "All";
 
-    public DocumentsScreen(Activity activity, ScreenDocumentsBinding binding, PetRef current) {
+    /** onAdd opens the 5.1 add form; the list redraws with the new document when it comes back here. */
+    public DocumentsScreen(Activity activity, ScreenDocumentsBinding binding, PetRef current, Runnable onAdd) {
         this.activity = activity;
         this.binding = binding;
         this.current = current;
+        this.onAdd = onAdd;
         this.chips = new TextView[]{binding.docFilterAll, binding.docFilterVaccinations,
                 binding.docFilterMedications, binding.docFilterReceipts, binding.docFilterOther};
     }
@@ -48,6 +58,8 @@ public final class DocumentsScreen {
         BrandType.apply(binding.documentsSubtitle, false, 400);
         BrandType.apply(binding.documentsEmpty, false, 400);
         BrandType.apply(binding.documentsHint, false, 400);
+        BrandType.apply(binding.addDocumentButton, false, 700);
+        binding.addDocumentButton.setOnClickListener(v -> onAdd.run());
         for (int i = 0; i < chips.length; i++) {
             String tab = TABS[i];
             BrandType.apply(chips[i], false, 700);
@@ -119,6 +131,74 @@ public final class DocumentsScreen {
                 .show();
     }
 
+    /** 5.3 Manage Documents: what can be done with a document saved on this phone. */
+    private void showActions(LocalDocument d) {
+        String[] actions = {"Open", "Rename or change type", "Delete"};
+        new AlertDialog.Builder(activity)
+                .setTitle(d.title)
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) openLocal(d);
+                    else if (which == 1) editDetails(d);
+                    else confirmDelete(d);
+                })
+                .show();
+    }
+
+    /** Rename the document and file it under another type. The file itself is not touched. */
+    private void editDetails(LocalDocument d) {
+        int pad = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(activity);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(pad, pad / 2, pad, 0);
+
+        TextView titleLabel = new TextView(activity);
+        titleLabel.setText("Title");
+        form.addView(titleLabel);
+        EditText title = new EditText(activity);
+        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        title.setSingleLine(true);
+        title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(DocumentRules.TITLE_MAX)});
+        title.setText(d.title);
+        title.setSelection(title.getText().length());
+        title.setContentDescription("Document title");
+        form.addView(title);
+
+        TextView typeLabel = new TextView(activity);
+        typeLabel.setText("Type");
+        typeLabel.setPadding(0, pad / 2, 0, 0);
+        form.addView(typeLabel);
+        RadioGroup types = new RadioGroup(activity);
+        for (String type : DocumentRules.TYPES) {
+            RadioButton option = new RadioButton(activity);
+            option.setId(View.generateViewId());
+            option.setText(type);
+            option.setTag(type);
+            types.addView(option);
+            if (type.equals(d.type)) types.check(option.getId());
+        }
+        form.addView(types);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("Edit document")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null)
+                .create();
+        // Set the Save listener after show() so a title error keeps the dialog open.
+        dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String error = DocumentRules.titleError(title.getText().toString());
+            if (error != null) { title.setError(error); return; }
+            View checked = types.findViewById(types.getCheckedRadioButtonId());
+            String type = checked == null ? d.type : (String) checked.getTag();
+            LocalDocument saved = localRepository().update(d.id, title.getText().toString(), type);
+            Toast.makeText(activity, saved == null ? "This document is no longer on this phone." : "Document updated.",
+                    Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+            render();
+        }));
+        dialog.show();
+    }
+
     /** Record first, then the file: a failed file delete leaves an unseen leftover, never a row that points at nothing. */
     private void deleteLocal(LocalDocument d) {
         LocalDocument removed = localRepository().remove(d.id);
@@ -159,8 +239,12 @@ public final class DocumentsScreen {
         BrandType.apply(item.documentTitle, false, 700);
         BrandType.apply(item.documentMeta, false, 400);
         item.getRoot().setOnClickListener(v -> openLocal(d));
-        // Long-press for sighted users, and a named action so TalkBack users can reach it too.
-        item.getRoot().setOnLongClickListener(v -> { confirmDelete(d); return true; });
+        // Long-press for sighted users, and named actions so TalkBack users can reach them too.
+        item.getRoot().setOnLongClickListener(v -> { showActions(d); return true; });
+        ViewCompat.addAccessibilityAction(item.getRoot(), "Rename or change type", (view, arguments) -> {
+            editDetails(d);
+            return true;
+        });
         ViewCompat.addAccessibilityAction(item.getRoot(), "Delete", (view, arguments) -> {
             confirmDelete(d);
             return true;

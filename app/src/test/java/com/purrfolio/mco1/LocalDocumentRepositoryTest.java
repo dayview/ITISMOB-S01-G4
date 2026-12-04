@@ -185,6 +185,44 @@ public class LocalDocumentRepositoryTest {
                 ids(LocalDocumentRepository.filter(docs, "All", "", 3, now)));
     }
 
+    @Test public void updateRenamesAndRetypesButKeepsTheFile() {
+        repository.add(doc("a", "pet-1", 100));
+        LocalDocument updated = repository.update("a", "  Rabies booster  ", "Vaccination");
+        assertNotNull(updated);
+        LocalDocument saved = repository.list().get(0);
+        assertEquals("Rabies booster", saved.title);
+        assertEquals("Vaccination", saved.type);
+        assertEquals("Vaccinations", saved.tabLabel());
+        assertEquals("pet-1", saved.petId);
+        assertEquals("docs/pet-1/a.pdf", saved.path);
+        assertEquals("a.pdf", saved.fileName);
+        assertEquals(100, saved.addedAt);
+        assertEquals(1234, saved.sizeBytes);
+    }
+
+    @Test public void updateLeavesOtherDocumentsAlone() {
+        repository.add(doc("a", "pet-1", 100));
+        repository.add(doc("b", "pet-1", 200));
+        repository.update("a", "New title", "Medication");
+        assertEquals("Title b", repository.list().get(0).title);
+        assertEquals("Receipt", repository.list().get(0).type);
+        assertEquals(2, repository.list().size());
+    }
+
+    @Test public void updateRejectsBadTitleAndUnknownId() {
+        repository.add(doc("a", "pet-1", 100));
+        assertNull(repository.update("a", "   ", "Other"));
+        assertNull(repository.update("a", new String(new char[DocumentRules.TITLE_MAX + 1]).replace('\0', 'x'), "Other"));
+        assertNull(repository.update("missing", "Fine", "Other"));
+        assertNull(repository.update(null, "Fine", "Other"));
+        assertEquals("Title a", repository.list().get(0).title);
+    }
+
+    @Test public void updateWithUnknownTypeFallsBackToOther() {
+        repository.add(doc("a", "pet-1", 100));
+        assertEquals("Other", repository.update("a", "Title a", "Insurance").type);
+    }
+
     @Test public void survivesBeingReopened() {
         repository.add(doc("a", "pet-1", 100));
         LocalDocumentRepository reopened = new LocalDocumentRepository(storage);

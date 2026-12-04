@@ -57,6 +57,18 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
+            <!-- 5.3 Manage Documents: opens the 5.1 add form for the selected pet. -->
+            <TextView
+                android:id="@+id/addDocumentButton"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/legacy_button"
+                android:gravity="center"
+                android:text="+ Add document"
+                android:textColor="@color/on_primary"
+                android:textSize="15sp" />
+
             <Space android:layout_width="1dp" android:layout_height="14dp" />
 
             <EditText
@@ -164,7 +176,7 @@
                 android:id="@+id/documentsHint"
                 style="@style/LegacyBodyText"
                 android:layout_marginBottom="10dp"
-                android:text="Press and hold a document on this phone to delete it."
+                android:text="Press and hold a document on this phone to rename, change its type or delete it."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 android:visibility="gone" />
@@ -180,7 +192,7 @@
                 style="@style/LegacyBodyText"
                 android:gravity="center"
                 android:padding="24dp"
-                android:text="No documents yet. Documents added in the Paperless Inbox appear here."
+                android:text="No documents yet. Tap Add document to save a vaccination card, prescription or receipt."
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
         </LinearLayout>

@@ -130,6 +130,24 @@ public final class LocalDocumentRepository {
         saveAll(documents);
     }
 
+    /**
+     * 5.3 Manage Documents: renames a document or moves it to another type. Returns the saved document, or null
+     * when there is no such id or the title breaks {@link DocumentRules#titleError}. An unknown type becomes "Other".
+     */
+    public LocalDocument update(String id, String title, String type) {
+        if (id == null || DocumentRules.titleError(title) != null) return null;
+        List<LocalDocument> documents = list();
+        for (int i = 0; i < documents.size(); i++) {
+            if (documents.get(i).id.equals(id)) {
+                LocalDocument updated = documents.get(i).withDetails(title, type);
+                documents.set(i, updated);
+                saveAll(documents);
+                return updated;
+            }
+        }
+        return null;
+    }
+
     /** Removes the record and returns it, or null when there was no such id. */
     public LocalDocument remove(String id) {
         if (id == null) return null;
