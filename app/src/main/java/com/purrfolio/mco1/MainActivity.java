@@ -97,6 +97,33 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     private PaperlessInboxScreen paperless;
     private final ActivityResultLauncher<String[]> documentPicker=registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),uri->{if(uri!=null&&paperless!=null)paperless.onFilePicked(uri);});
+    // "Take photo" on that form: a temp file in cache/camera, exposed to the camera app via FileProvider.
+    // zxing-android-embedded merges the CAMERA permission into the manifest, and once an app declares it,
+    // the system camera activity refuses to run until the permission is actually granted, so it is asked here.
+    private File pendingCaptureFile;
+    private final ActivityResultLauncher<String> cameraPermission=registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),granted->{
+                if(granted)launchCamera();
+                else note("Camera permission is needed to take a photo. You can still choose a file.");
+            });
+    private final ActivityResultLauncher<Uri> cameraCapture=registerForActivityResult(
+            new ActivityResultContracts.TakePicture(),success->{
+                File file=pendingCaptureFile;
+                if(!success){if(file!=null)file.delete();pendingCaptureFile=null;return;}
+                if(paperless!=null&&file!=null)paperless.onFilePicked(DocumentFileStore.captureUri(this,file));
+            });
+    private void launchCamera(){
+        File file=DocumentFileStore.newCaptureFile(this);
+        if(file==null){note("Couldn't open the camera.");return;}
+        Uri uri=DocumentFileStore.captureUri(this,file);
+        try{cameraCapture.launch(uri);}
+        catch(android.content.ActivityNotFoundException error){file.delete();note("This device has no camera app.");return;}
+        File previous=pendingCaptureFile;pendingCaptureFile=file;
+        if(previous!=null)previous.delete();
+    }
+    private void discardPendingCapture(){
+        if(pendingCaptureFile!=null){pendingCaptureFile.delete();pendingCaptureFile=null;}
+    }
 
     // ---- 5.5 Export: system "Save as" screen (no storage permission needed) ----
     private byte[] pendingExport;
@@ -382,6 +409,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         if(destination.startsWith("Quick Log:")){pendingCareCategory=destination.substring("Quick Log:".length());render("Quick Log",recordHistory);return;}
         formBackHandler=null;
         if(PET_FORM_SCREENS.contains(screen)&&!PET_FORM_SCREENS.contains(destination))discardPetDraft();
+        if(screen.equals("Add Document")&&!destination.equals("Add Document"))discardPendingCapture();
         if(recordHistory&&!destination.equals(screen))screenHistory.addLast(screen);screen=destination;
         switch(destination){case "Welcome":showWelcome();return;case "App Theme":showAppTheme();return;
             case "Quick Log":showQuickLog();return;case "Care History":showCareHistory();return;
@@ -830,6 +858,11 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     private void showAddDocument(){
         PaperlessInboxScreen.Host host=new PaperlessInboxScreen.Host(){
             @Override public void pickDocument(){documentPicker.launch(new String[]{"application/pdf","image/*"});}
+            @Override public void takePhoto(){
+                if(ContextCompat.checkSelfPermission(MainActivity.this,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
+                    launchCamera();
+                else cameraPermission.launch(Manifest.permission.CAMERA);
+            }
             @Override public String save(String petId,String title,String type,Uri source,DocumentFileStore.Picked picked){
                 String id=UUID.randomUUID().toString();
                 String path=DocumentFileStore.save(MainActivity.this,source,petId,id,picked.fileName);

@@ -21,6 +21,9 @@ public class PaperlessInboxScreen {
         /** Opens the system file picker. The host answers by calling {@link #onFilePicked}. */
         void pickDocument();
 
+        /** Opens the system camera app. The host answers by calling {@link #onFilePicked}. */
+        void takePhoto();
+
         /** Copies the file and remembers the record. Returns null when saved, otherwise a message to show. */
         String save(String petId, String title, String type, Uri source, DocumentFileStore.Picked picked);
 
@@ -126,6 +129,7 @@ public class PaperlessInboxScreen {
         previewHolder.removeAllViews();
         if (picked == null) {
             previewHolder.addView(ui.button("Choose file", false, host::pickDocument), ui.lp());
+            previewHolder.addView(ui.button("Take photo", false, host::takePhoto), ui.lpTop(8));
             return;
         }
         LinearLayout card = ui.column();
@@ -145,6 +149,7 @@ public class PaperlessInboxScreen {
         String size = picked.sizeBytes < 0 ? "Size unknown" : DocumentRules.sizeLabel(picked.sizeBytes);
         card.addView(ui.text(size, 14f, ui.sub), ui.lpTop(2));
         card.addView(ui.textButton("Choose a different file", host::pickDocument), ui.lpTop(4));
+        card.addView(ui.textButton("Take another photo", host::takePhoto), ui.lpTop(4));
         previewHolder.addView(card, ui.lp());
     }
 

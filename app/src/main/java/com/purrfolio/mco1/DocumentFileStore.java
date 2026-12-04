@@ -27,6 +27,7 @@ public final class DocumentFileStore {
     private DocumentFileStore() {}
 
     private static final String ROOT = "docs";
+    private static final String CAMERA_FOLDER = "camera";
 
     /** Name and size of a file the user picked. {@code sizeBytes} is -1 when the provider does not say. */
     public static final class Picked {
@@ -104,6 +105,26 @@ public final class DocumentFileStore {
             return null;
         }
         return relative;
+    }
+
+    /**
+     * A new, empty file in the app's cache for a camera capture ("Take photo" on the add-document form).
+     * It is never on its own a saved document: {@link #save} copies its bytes into files/docs when the
+     * user taps Save, and the caller deletes this file once it is no longer the pending capture.
+     */
+    public static File newCaptureFile(Context context) {
+        File folder = new File(context.getCacheDir(), CAMERA_FOLDER);
+        if (!folder.isDirectory() && !folder.mkdirs()) return null;
+        try {
+            return File.createTempFile("capture-", ".jpg", folder);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** A content:// URI the camera app may write a photo into, through the same FileProvider as saved documents. */
+    public static Uri captureUri(Context context, File captureFile) {
+        return FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", captureFile);
     }
 
     /** The real file for a saved path, or null when the path is empty or points outside files/docs. */
