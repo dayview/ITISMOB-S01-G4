@@ -211,7 +211,7 @@ public class PetUi {
             "Home", "Pets", "Care", "Notes", "More", "Plus", "Back", "Close",
             "Arrow", "Chevron", "Check", "Energy", "Food", "Mood", "Mic", "Wave",
             "Link", "Eye", "Share", "QR", "Microchip", "Edit", "Heart", "Weight",
-            "Emergency", "Google", "Apple", "Facebook"));
+            "Emergency"));
 
     public View icon(String kind, int sizeDp) { return icon(kind, sizeDp, primary); }
 

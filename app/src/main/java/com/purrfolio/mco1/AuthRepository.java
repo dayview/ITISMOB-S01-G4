@@ -12,7 +12,6 @@ import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.auth.UserInfo;
 import com.google.firebase.auth.UserProfileChangeRequest;
 import java.util.function.Function;
 
@@ -33,15 +32,6 @@ public class AuthRepository {
     public AuthRepository(FirebaseAuth auth) { this.auth = auth; }
 
     public FirebaseUser getCurrentUser() { return auth.getCurrentUser(); }
-
-    /** True when the user can sign in with an email and password (false for a Google-only account). */
-    public boolean hasPasswordLogin() {
-        FirebaseUser user = auth.getCurrentUser();
-        if (user == null) return false;
-        for (UserInfo info : user.getProviderData())
-            if (EmailAuthProvider.PROVIDER_ID.equals(info.getProviderId())) return true;
-        return false;
-    }
 
     public void signUp(String fullName, String email, String password, Callback<FirebaseUser> callback) {
         Task<FirebaseUser> task = auth.createUserWithEmailAndPassword(email.trim(), password).onSuccessTask(result -> {

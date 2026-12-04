@@ -194,7 +194,6 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
             profilePhotoPicker.launch(new PickVisualMediaRequest.Builder()
                     .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build());
         }
-        @Override public boolean hasPasswordLogin(){return auth.hasPasswordLogin();}
         @Override public void changePassword(String currentPassword,String newPassword,Consumer<String> done){
             if(!beginAccountTask())return;
             auth.changePassword(currentPassword,newPassword,accountTask(ignored->{done.accept(null);note("Password changed.");},done));
@@ -731,14 +730,9 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
                     WindowInsetsCompat.Type.displayCutout());view.setPadding(safe.left,safe.top,safe.right,safe.bottom);return insets;});
         ViewCompat.requestApplyInsets(binding.welcomeRoot);
         BrandType.apply(binding.getStartedButton,false,700);BrandType.apply(binding.logInButton,false,700);
-        BrandType.apply(binding.continueWithLabel,false,400);
         binding.getStartedButton.setOnClickListener(v->render("Create Account"));
         binding.logInButton.setOnClickListener(v->render("Log In"));
-        social(binding.googleButton,"Google");
     }
-    private void social(View view,String provider){view.setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("Frontend preview").setMessage(provider+" sign-in requires authentication integration.")
-            .setPositiveButton("OK",null).show());}
     private void showAppTheme(){setSystemBars(R.color.welcome_background);
         ScreenAppThemeBinding binding=ScreenAppThemeBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());
         ViewCompat.setOnApplyWindowInsetsListener(binding.themeRoot,(view,insets)->{

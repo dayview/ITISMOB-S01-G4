@@ -14,8 +14,6 @@ public interface AccountActions {
     void saveProfile(Map<String, String> fields);
     void changeProfilePhoto();
 
-    /** False for accounts without an email/password sign-in, which hides Change Password. */
-    boolean hasPasswordLogin();
     /** {@code done} gets null on success, or a message to show the user. */
     void changePassword(String currentPassword, String newPassword, Consumer<String> done);
     /** Deletes users/{uid} and the login, then returns to Welcome; {@code done} gets null on success or the error. */

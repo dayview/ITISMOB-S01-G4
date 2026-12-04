@@ -4,8 +4,6 @@ import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
@@ -16,7 +14,6 @@ import androidx.core.graphics.drawable.DrawableCompat;
 public class CareArtwork extends View {
     private String kind = "";
     private int tint = Color.rgb(216, 180, 248);
-    private final Paint brandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public CareArtwork(Context context) { this(context, (AttributeSet) null, 0); }
     public CareArtwork(Context context, AttributeSet attrs) { this(context, attrs, 0); }
@@ -117,16 +114,6 @@ public class CareArtwork extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if ("Google".equals(kind)) {
-            brandPaint.setColor(tint);
-            brandPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            brandPaint.setTextAlign(Paint.Align.CENTER);
-            brandPaint.setTextSize(Math.min(getWidth(), getHeight()) * .8f);
-            Paint.FontMetrics metrics = brandPaint.getFontMetrics();
-            canvas.drawText("G", getWidth() / 2f,
-                    getHeight() / 2f - (metrics.ascent + metrics.descent) / 2f, brandPaint);
-            return;
-        }
         String name = "lucide_" + lucideName(kind);
         int id = getResources().getIdentifier(name, "drawable", getContext().getPackageName());
         if (id == 0) return;

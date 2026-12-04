@@ -69,7 +69,7 @@ public class PhaseTwoScreens {
     private static final Set<String> CARE_KINDS=new HashSet<>(Arrays.asList("Feeding","Medication","Water",
             "Playtime","Vet Visit","Grooming","Home","Pets","Care","Notes","More","Plus","Back",
             "Close","Arrow","Chevron","Check","Energy","Food","Mood","Mic","Wave","Link","Eye",
-            "Share","QR","Microchip","Edit","Heart","Weight","Emergency","Google","Apple","Facebook"));
+            "Share","QR","Microchip","Edit","Heart","Weight","Emergency"));
     protected final Activity a;
     protected final JSONObject pet;
     protected final List<JSONObject> pets,logs,reminders;
@@ -285,18 +285,6 @@ public class PhaseTwoScreens {
     protected View toggleRow(String kind,String label,String description){return toggleRow(kind,label,description,true,"setting:"+label,true);}
     protected void sectionLabel(String label,int gap){add(section(label),-2,gap);}
     protected void sectionLabel(String label){sectionLabel(label,12);}
-    protected void social(){gap(16);LinearLayout divider=row();View left=new View(a),right=new View(a);
-        left.setBackgroundColor(outline);right.setBackgroundColor(outline);
-        divider.addView(left,new LinearLayout.LayoutParams(0,dp(1),1));divider.addView(center("or continue with",13,sub,400),new LinearLayout.LayoutParams(dp(136),dp(26)));
-        divider.addView(right,new LinearLayout.LayoutParams(0,dp(1),1));add(divider,30,8);
-        LinearLayout r=row();r.setGravity(Gravity.CENTER);
-        for(String provider:new String[]{"Google"}){int size=34;
-            FrameLayout cell=new FrameLayout(a);cell.setBackground(shape(surface,40,true));
-            cell.setContentDescription("Continue with "+provider);cell.setOnClickListener(v->preview(provider+" sign-in is not connected."));
-            cell.addView(icon(provider,size,primary),new FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(58),dp(58));p.setMargins(dp(12),0,dp(12),0);r.addView(cell,p);}
-        add(r,62,12);
-    }
     protected View chips(List<String> labels,String selected,java.util.function.Consumer<String> onSelect){LinearLayout r=row();
         for(String label:labels){TextView chip=text(label,12,label.equals(selected)?color("#24192E"):ink,700);
             chip.setGravity(Gravity.CENTER);chip.setBackground(shape(label.equals(selected)?lavender:surface,24,true));pad(chip,10,9);
@@ -329,7 +317,7 @@ public class PhaseTwoScreens {
             password.setError(Validators.password(password.getText().toString()));
             if(fullName.getError()==null&&email.getError()==null&&password.getError()==null)
                 account.signUp(fullName.getText().toString(),email.getText().toString(),password.getText().toString());
-        }),52);social();push(16);
+        }),52);push(16);
         TextView login=center("Already have an account?  Log In",14,sub,400);login.setOnClickListener(v->go.accept("Log In"));
         login.setMinHeight(dp(48));add(login,48);
     }
@@ -343,7 +331,7 @@ public class PhaseTwoScreens {
             email.setError(Validators.email(email.getText().toString()));
             password.setError(password.getText().length()==0?"Enter your password.":null);
             if(email.getError()==null&&password.getError()==null)account.logIn(email.getText().toString(),password.getText().toString());
-        }),52);social();
+        }),52);gap(20);
         LinearLayout card=row();card.setBackground(shape());pad(card,12,12);card.setOnClickListener(v->go.accept("Create Account"));
         FrameLayout avatar=new FrameLayout(a);avatar.setContentDescription("Create a new account");
         avatar.addView(icon("Person",48,primary),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));
@@ -397,8 +385,7 @@ public class PhaseTwoScreens {
             account.saveProfile(values);}),52);
     }
     protected void accountSettings(){header("Account Settings",null,"Profile");gap(12);
-        // Accounts without an email/password sign-in (e.g. Google only) have no password to change.
-        if(account.hasPasswordLogin())add(infoRow("Lock","Change Password",this::changePasswordDialog),66,8);
+        add(infoRow("Lock","Change Password",this::changePasswordDialog),66,8);
         add(infoRow("Moon","App Theme",AppTheme.label(a),()->go.accept("App Theme")),72,8);
         add(infoRow("Globe","Language","English",()->preview("English is the available language in this frontend.")),72,8);
         add(infoRow("Database","Data & Storage",()->go.accept("Offline & Sync")),66,24);
