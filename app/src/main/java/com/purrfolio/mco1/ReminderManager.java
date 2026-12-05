@@ -30,7 +30,12 @@ public final class ReminderManager {
         r.repeatDaily = repeatDaily;
         ReminderRepository.save(r, error -> {
             if (error != null) { callback.onDone(error); return; }
-            ReminderScheduler.schedule(context, r);
+            try {
+                ReminderScheduler.schedule(context, r);
+            } catch (RuntimeException scheduleError) {
+                callback.onDone("Reminder saved, but its notification could not be scheduled. Check notification settings and try again.");
+                return;
+            }
             CareWrites.activity(pet.id, "Added reminder", r.title + " · " + stamp(whenMillis));
             callback.onDone(null);
         });
@@ -39,7 +44,12 @@ public final class ReminderManager {
     public static void update(Context context, Reminder r, ReminderRepository.SaveCallback callback) {
         ReminderRepository.save(r, error -> {
             if (error != null) { callback.onDone(error); return; }
-            ReminderScheduler.schedule(context, r);
+            try {
+                ReminderScheduler.schedule(context, r);
+            } catch (RuntimeException scheduleError) {
+                callback.onDone("Reminder saved, but its notification could not be scheduled. Check notification settings and try again.");
+                return;
+            }
             CareWrites.activity(r.petId, "Updated reminder", r.title + " · " + stamp(r.timeMillis));
             callback.onDone(null);
         });

@@ -20,6 +20,7 @@ public final class NotificationHelper {
     public static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm == null) return;
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Care reminders", NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription("Medication, feeding, vaccination and vet reminders");
@@ -44,7 +45,11 @@ public final class NotificationHelper {
 
         String text = r.detail.isEmpty() ? "Time for " + r.petName + "'s care" : r.detail;
         android.app.Notification notification = new NotificationCompat.Builder(context, CHANNEL_ID).setSmallIcon(R.drawable.ic_paw).setContentTitle(r.title + " · " + r.petName).setContentText(text).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(open).addAction(0, r.actionWord(), given).build();
-        NotificationManagerCompat.from(context).notify(r.id.hashCode(), notification);
+        try {
+            NotificationManagerCompat.from(context).notify(r.id.hashCode(), notification);
+        } catch (SecurityException ignored) {
+            // Permission can be revoked after the check above.
+        }
     }
 
     public static void cancel(Context context, Reminder r) {

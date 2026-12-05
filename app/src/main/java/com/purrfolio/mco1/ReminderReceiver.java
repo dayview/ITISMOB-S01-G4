@@ -3,8 +3,6 @@ package com.purrfolio.mco1;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Handler;
-import android.os.Looper;
 
 public class ReminderReceiver extends BroadcastReceiver {
 
@@ -13,10 +11,8 @@ public class ReminderReceiver extends BroadcastReceiver {
         Reminder r = ReminderScheduler.fromIntent(intent);
         if (r.id.isEmpty()) return;
         if (ReminderScheduler.ACTION_GIVEN.equals(intent.getAction())) {
-            PendingResult pending = goAsync();
             ReminderManager.markGiven(context.getApplicationContext(), r);
             NotificationHelper.cancel(context, r);
-            new Handler(Looper.getMainLooper()).postDelayed(pending::finish, 3000);
             return;
         }
 

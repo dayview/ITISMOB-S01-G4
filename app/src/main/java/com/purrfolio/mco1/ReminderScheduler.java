@@ -26,6 +26,7 @@ public final class ReminderScheduler {
 
     public static Reminder fromIntent(Intent i) {
         Reminder r = new Reminder();
+        if (i == null) return r;
         r.id = nz(i.getStringExtra("id"));
         r.petId = nz(i.getStringExtra("petId"));
         r.petName = nz(i.getStringExtra("petName"));
@@ -46,6 +47,7 @@ public final class ReminderScheduler {
     public static void schedule(Context context, Reminder r) {
         if (r.id == null || r.id.isEmpty()) return;
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
         PendingIntent pending = alarmIntent(context, r);
         long next = r.nextAfter(System.currentTimeMillis());
         if (next < 0) alarms.cancel(pending);
@@ -54,7 +56,8 @@ public final class ReminderScheduler {
 
     public static void cancel(Context context, Reminder r) {
         if (r.id == null || r.id.isEmpty()) return;
-        context.getSystemService(AlarmManager.class).cancel(alarmIntent(context, r));
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms != null) alarms.cancel(alarmIntent(context, r));
     }
 
     public static void scheduleAll(Context context, List<Reminder> reminders) {
