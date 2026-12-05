@@ -77,19 +77,26 @@ public final class ReminderFormDialog {
             String category = Reminder.CATEGORIES[b.reminderCategorySpinner.getSelectedItemPosition()];
             Context app = activity.getApplicationContext();
 
-            if (existing != null) {
+            ReminderRepository.SaveCallback onSaved = saveError -> {
+                if (saveError != null) {
+                    Toast.makeText(activity, saveError, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Toast.makeText(activity, "Reminder saved.", Toast.LENGTH_SHORT).show();
+                dialog.dismiss();
+            };
+
+            if (existing == null) {
                 PetRef pet = pets.get(b.reminderPetSpinner.getSelectedItemPosition());
-                ReminderManager.create(app, pet, title, detail, category, when.getTimeInMillis(), repeat);
+                ReminderManager.create(app, pet, title, detail, category, when.getTimeInMillis(), repeat, onSaved);
             } else {
                 existing.title = title.trim();
                 existing.detail = detail.trim();
                 existing.category = category;
                 existing.timeMillis = when.getTimeInMillis();
                 existing.repeatDaily = repeat;
-                ReminderManager.update(app, existing);
+                ReminderManager.update(app, existing, onSaved);
             }
-            Toast.makeText(activity, "Reminder saved.", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
         });
     }
 }
