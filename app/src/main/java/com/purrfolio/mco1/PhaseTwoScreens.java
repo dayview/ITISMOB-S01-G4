@@ -68,7 +68,7 @@ public class PhaseTwoScreens {
             "Activity Log","QR Privacy","Scan Pet ID","More"));
     private static final Set<String> CARE_KINDS=new HashSet<>(Arrays.asList("Feeding","Medication","Water",
             "Playtime","Vet Visit","Grooming","Home","Pets","Care","Notes","More","Plus","Back",
-            "Close","Arrow","Chevron","Check","Energy","Food","Mood","Mic","Wave","Link","Eye",
+            "Close","Arrow","Chevron","Check","Energy","Food","Mood","Mic","Wave","Link","Eye","EyeOff",
             "Share","QR","Microchip","Edit","Heart","Weight","Emergency"));
     protected final Activity a;
     protected final JSONObject pet;
@@ -230,9 +230,16 @@ public class PhaseTwoScreens {
         if(multiline){entry.setMinLines(2);entry.setGravity(Gravity.TOP);}
         labels.addView(entry,new LinearLayout.LayoutParams(-1,-2));box.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if(password){entry.setTransformationMethod(PasswordTransformationMethod.getInstance());
-            box.addView(action("Eye","Show or hide password",()->{int start=entry.getSelectionStart();
-                entry.setTransformationMethod(entry.getTransformationMethod()==null?PasswordTransformationMethod.getInstance():null);
-                entry.setSelection(Math.max(start,0));}),new LinearLayout.LayoutParams(dp(40),dp(40)));}
+            // Crossed-out eye while the password is hidden, open eye while it is shown.
+            FrameLayout[] toggle=new FrameLayout[1];
+            toggle[0]=action("EyeOff","Show password",()->{int start=entry.getSelectionStart();
+                boolean show=entry.getTransformationMethod()!=null;
+                entry.setTransformationMethod(show?null:PasswordTransformationMethod.getInstance());
+                entry.setSelection(Math.max(start,0));
+                ((CareArtwork)toggle[0].getChildAt(0)).setArtwork(show?"Eye":"EyeOff",primary);
+                toggle[0].setContentDescription(show?"Hide password":"Show password");
+                toggle[0].announceForAccessibility(show?"Password shown":"Password hidden");});
+            box.addView(toggle[0],new LinearLayout.LayoutParams(dp(40),dp(40)));}
         if(dropdown!=null){entry.setFocusable(false);Runnable pick=()->new AlertDialog.Builder(a).setTitle(label)
                 .setItems(dropdown.toArray(new String[0]),(dialog,index)->entry.setText(dropdown.get(index))).show();
             box.setOnClickListener(v->pick.run());entry.setOnClickListener(v->pick.run());
