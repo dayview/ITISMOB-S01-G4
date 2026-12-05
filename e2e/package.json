@@ -1,0 +1,12 @@
+{
+  "name": "purrfolio-android-walkthrough",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:android": "node android-walkthrough.mjs",
+    "report": "node report.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

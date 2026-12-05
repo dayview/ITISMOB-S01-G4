@@ -1,0 +1,29 @@
+# Unified timeline filters, and Pet Passport's read-only sections + share confirmation.
+# The share dialog is dismissed with Cancel so nothing is actually sent.
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Pet Timeline"
+- assertVisible: "Pet timeline"
+- assertVisible: "All"
+- tapOn: "Care"
+- tapOn: "Documents"
+- tapOn: "Reminders"
+- tapOn: "All"
+
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Pet Passport"
+- assertVisible: "Pet passport"
+- assertVisible: "Health"
+- assertVisible: "Care contacts"
+- assertVisible: "Identification"
+
+- tapOn: "Share passport"
+- assertVisible:
+    text: "Share .*'s passport\\?|Nothing to share yet"
+- tapOn: "Cancel"
+- assertVisible: "Pet passport"

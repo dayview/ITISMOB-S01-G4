@@ -1,0 +1,26 @@
+# Reminders filters and Care Calendar month navigation. Structure/navigation only:
+# Reminders reads live Firestore data with no stub seam (see TimelinePassportSitterTest's
+# class note for the same constraint on Pet Timeline), so this does not assert on any
+# specific reminder existing, only that the screen and its controls render and respond.
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Reminders"
+- assertVisible: "Reminders"
+- assertVisible: "All"
+- assertVisible: "Medication"
+- assertVisible: "Feeding"
+- assertVisible: "Others"
+- tapOn: "Medication"
+- tapOn: "All"
+
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Calendar"
+- assertVisible: "Previous month"
+- assertVisible: "Next month"
+- tapOn: "Next month"
+- tapOn: "Previous month"

@@ -19,7 +19,7 @@ public final class ReminderManager {
         return null;
     }
 
-    public static Reminder create(Context context, PetRef pet, String title, String detail, String category, long whenMillis, boolean repeatDaily) {
+    public static void create(Context context, PetRef pet, String title, String detail, String category, long whenMillis, boolean repeatDaily, ReminderRepository.SaveCallback callback) {
         Reminder r = new Reminder();
         r.petId = pet.id;
         r.petName = pet.name;
@@ -28,16 +28,21 @@ public final class ReminderManager {
         r.category = category;
         r.timeMillis = whenMillis;
         r.repeatDaily = repeatDaily;
-        ReminderRepository.save(r);
-        ReminderScheduler.schedule(context, r);
-        CareWrites.activity(pet.id, "Added reminder", r.title + " · " + stamp(whenMillis));
-        return r;
+        ReminderRepository.save(r, error -> {
+            if (error != null) { callback.onDone(error); return; }
+            ReminderScheduler.schedule(context, r);
+            CareWrites.activity(pet.id, "Added reminder", r.title + " · " + stamp(whenMillis));
+            callback.onDone(null);
+        });
     }
 
-    public static void update(Context context, Reminder r) {
-        ReminderRepository.save(r);
-        ReminderScheduler.schedule(context, r);
-        CareWrites.activity(r.petId, "Updated reminder", r.title + " · " + stamp(r.timeMillis));
+    public static void update(Context context, Reminder r, ReminderRepository.SaveCallback callback) {
+        ReminderRepository.save(r, error -> {
+            if (error != null) { callback.onDone(error); return; }
+            ReminderScheduler.schedule(context, r);
+            CareWrites.activity(r.petId, "Updated reminder", r.title + " · " + stamp(r.timeMillis));
+            callback.onDone(null);
+        });
     }
 
     public static void delete(Context context, Reminder r) {

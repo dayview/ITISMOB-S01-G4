@@ -1264,7 +1264,10 @@ public class PhaseTwoScreens {
                 contactPhone=pet.optString("emergencyContactPhone").trim();
         LinearLayout card=row();card.setBackground(shape(night?color("#302026"):color("#FBE5EA"),20,true));pad(card,14,14);
         LinearLayout.LayoutParams photoParams=new LinearLayout.LayoutParams(dp(102),dp(102));photoParams.rightMargin=dp(14);
-        card.addView(portrait(R.drawable.pdf_mochi,102,coral),photoParams);
+        FrameLayout photo=portrait(R.drawable.pdf_mochi,102,coral);
+        String photoUri=pet.optString("photoUri","").trim();
+        if(!photoUri.isEmpty())try{((ImageView)photo.getChildAt(0)).setImageURI(Uri.parse(photoUri));}catch(Exception ignored){}
+        card.addView(photo,photoParams);
         LinearLayout copy=col();copy.addView(heading(name(),26));copy.addView(text(emergencyAgeLabel(),13,sub));
         card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));add(card,142,12);
         add(infoRow("Medical","Medical Information",medical.isEmpty()?"No medical information added yet":medical,"Chevron",coral,
@@ -1276,15 +1279,34 @@ public class PhaseTwoScreens {
                 :contactName+(contactRelation.isEmpty()?"":" ("+contactRelation+")")+(contactPhone.isEmpty()?"":" · call");
         add(infoRow("Phone","Emergency Contact",contactDetail,"Phone",coral,()->{
             if(!contactPhone.isEmpty())dial(contactPhone);else preview("No emergency contact phone number saved yet. Add one from Edit Pet Profile.");}),68,6);
-        List<String> circle=new ArrayList<>();
-        for(String[] caregiver:CAREGIVERS)if(!caregiver[1].equals("Owner")&&circle.size()<3)circle.add(caregiver[0]);
-        add(infoRow("Pets","Care Circle",String.join(", ",circle),"Chevron",coral,()->go.accept("Care Circle")),68,6);
+        List<Caregiver> caregivers=CaregiverRepository.inPreferences(prefs).forPet(pet.optString("id"));
+        List<String> circle=new ArrayList<>();for(Caregiver caregiver:caregivers)circle.add(caregiver.contact);
+        add(infoRow("Pets","Care Circle",circle.isEmpty()?"No caregivers yet":String.join(", ",circle),"Chevron",coral,
+                ()->go.accept("Care Circle")),68,6);
         add(infoRow("Document","Pet Passport","View and share full summary","Chevron",coral,()->go.accept("Pet Passport")),68,20);
-        add(button("Share Emergency Info",false,color("#FF8298"),()->preview("Emergency sharing is not connected. No information has been shared.")),52);
+        add(button("Share Emergency Info",false,color("#FF8298"),()->confirmShareEmergency(Pet.fromJson(pet))),52);
     }
     /** "Cat · 2 years old", or just the species when the birthday is missing or invalid. */
     private String emergencyAgeLabel(){String species=pet.optString("species","Pet");
         String age=PetRules.ageLabel(pet.optString("birthday"));return age==null?species:species+" · "+age;}
+    /** Health and contact info leaving the app, so list exactly what will be sent before sharing it. */
+    private void confirmShareEmergency(Pet emergencyPet){
+        StringBuilder message=new StringBuilder("This opens your share sheet with:\n\n");
+        message.append("• Name: ").append(EmergencySummary.name(emergencyPet)).append('\n');
+        for(EmergencySummary.Line line:EmergencySummary.lines(emergencyPet))
+            message.append("• ").append(line.label).append(": ").append(line.value).append('\n');
+        message.append("\nPurrfolio doesn't upload anything. Share only with people you trust.");
+        new AlertDialog.Builder(a).setTitle("Share emergency info for "+name()+"?").setMessage(message.toString())
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Share",(d,w)->shareEmergencyInfo(emergencyPet)).show();
+    }
+    private void shareEmergencyInfo(Pet emergencyPet){
+        Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT,"Emergency info: "+EmergencySummary.name(emergencyPet))
+                .putExtra(Intent.EXTRA_TEXT,EmergencySummary.toText(emergencyPet));
+        try{a.startActivity(Intent.createChooser(send,"Share emergency info"));}
+        catch(ActivityNotFoundException error){notice("No app is available to share with on this device.");}
+    }
     private void dial(String phone){
         try{a.startActivity(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+phone.replaceAll("[^0-9+]",""))));}
         catch(ActivityNotFoundException error){preview("No dialer app is available on this device.");}
@@ -1325,12 +1347,15 @@ public class PhaseTwoScreens {
                 ()->go.accept(local.isEmpty()?"Care":"Care History")),52,10);
         if(!local.isEmpty())add(button("Browse and export records",true,()->go.accept("Browse Records")),52);
     }
-    // ---- 10.1 cloud backup status (CareBackup) ----
+    // ---- 10.1 cloud sync status (CareBackup: upload, queued edits/deletes, and download) ----
     private Runnable backupObserver;
     private void backupCard(boolean online){
         CareBackup backup=CareBackup.get();
+        // Opening this screen while online checks for logs synced from other devices; restore() itself
+        // is throttled, so the redraw this triggers won't start another download right away.
+        if(online)backup.restore();
         if(backupObserver==null){
-            // Redraw when a backup run starts or ends; stop once this screen is replaced.
+            // Redraw when sync state changes (a run starts/ends, or a restore lands); stop once this screen is replaced.
             String shown=activeScreen;boolean[] gone={false};
             backupObserver=()->{if(!gone[0]&&shown.equals(activeScreen))go.accept(shown);};
             backup.observe(backupObserver);
@@ -1339,26 +1364,26 @@ public class PhaseTwoScreens {
                 @Override public void onViewDetachedFromWindow(View v){gone[0]=true;backup.unobserve(backupObserver);}});
         }
         LinearLayout card=col();card.setBackground(shape());pad(card,16,14);
-        card.addView(text("Cloud backup",16,ink,700));
+        card.addView(text("Cloud sync",16,ink,700));
         int pending=backup.pending(),skipped=backup.skipped();
         String state;
-        if(!CareBackup.signedIn())state="Sign in to back up care logs to your account. Until then they stay on this phone.";
-        else if(backup.running())state="Backing up "+pending+" care log"+(pending==1?"":"s")+"…";
-        else if(pending>0)state=pending+" care log"+(pending==1?"":"s")+" waiting to back up"
-                +(online?".":". They'll be backed up when you're online.");
-        else state="All care logs are backed up.";
+        if(!CareBackup.signedIn())state="Sign in to sync care logs with your account. Until then they stay on this phone.";
+        else if(backup.running())state="Syncing "+pending+" care log"+(pending==1?"":"s")+"…";
+        else if(pending>0)state=pending+" care log"+(pending==1?"":"s")+" waiting to sync"
+                +(online?".":". They'll sync when you're online.");
+        else state="Everything is synced.";
         LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,-2);line.topMargin=dp(5);
         card.addView(text(state,13,sub),line);
-        long last=backup.lastBackupAt();
-        if(last>0)card.addView(text("Last checked "+new SimpleDateFormat("MMM d, h:mm a",Locale.US).format(new java.util.Date(last)),12,sub),line);
+        long last=Math.max(backup.lastBackupAt(),backup.lastRestoreAt());
+        card.addView(text(last>0?"Last synced "+new SimpleDateFormat("MMM d, h:mm a",Locale.US).format(new java.util.Date(last)):"Not synced yet",12,sub),line);
         if(skipped>0)card.addView(text(skipped+" care log"+(skipped==1?" is":"s are")+" missing details the cloud needs and stay"
                 +(skipped==1?"s":"")+" on this phone only.",12,sub),line);
         if(backup.lastProblem()!=null)card.addView(text(backup.lastProblem(),12,coral),line);
-        card.addView(text("New care logs are copied once. Later edits and deletes stay on this phone.",12,sub),line);
+        card.addView(text("Edits and deletes sync too, and care logs from your other devices come down here.",12,sub),line);
         add(card,-2,10);
-        if(CareBackup.signedIn()&&pending>0&&!backup.running()){
-            if(online)add(button("Back up now",()->backup.run()),52,24);
-            else add(text("Connect to the internet to back up.",13,sub),-2,24);
+        if(CareBackup.signedIn()&&!backup.running()){
+            if(online)add(button("Sync now",()->backup.syncNow()),52,24);
+            else add(text("Connect to the internet to sync.",13,sub),-2,24);
         }else gap(14);
     }
     private static final class ActivityEntry {

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Folders the FileProvider may share: cache/exports (5.5 Share / Export Records) and
-     files/docs (5.1 Paperless Inbox, so a saved document can be opened in a viewer). Nothing else. -->
+<!-- Folders the FileProvider may share: cache/exports (5.5 Share / Export Records), cache/camera
+     (5.1 Paperless Inbox "Take photo", a temp capture until it is saved or discarded) and files/docs
+     (5.1 Paperless Inbox, so a saved document can be opened in a viewer). Nothing else. -->
 <paths>
     <cache-path name="exports" path="exports/"/>
+    <cache-path name="camera" path="camera/"/>
     <files-path name="docs" path="docs/"/>
 </paths>

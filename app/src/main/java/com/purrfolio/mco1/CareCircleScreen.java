@@ -10,7 +10,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -30,6 +32,10 @@ public class CareCircleScreen {
 
         /** Removes a pending invite. */
         void cancelInvite(Caregiver person);
+
+        /** Grants real Firestore access for a pending invite's email, reusing CareCircleRepository's
+            add-by-email. Only ever called for the owner on a pet that is actually shared. Null on success. */
+        void grantAccess(Caregiver person, Consumer<String> done);
     }
 
     private final Activity a;
@@ -37,7 +43,14 @@ public class CareCircleScreen {
     private final String petName;
     /** Who is viewing: Owner or a caregiver role. Only the owner sees the invite and cancel controls. */
     private final String viewerRole;
+    /** The signed-in uid, or "" when signed out. Only used to tell whether the viewer owns the real circle. */
+    private final String viewerUid;
     private final Supplier<List<Caregiver>> source;
+    /** The pet's real 11.1 Firestore circle, or null when signed out, not yet loaded, or never shared. */
+    private final Supplier<CareAccess.Circle> circle;
+    /** Where the "Care Circle Access" and "Activity Log" related rows go: the plain destinations for a
+        local pet, or a "Shared ..." equivalent when this screen is showing a pet shared with the viewer. */
+    private final String careCircleAccessDestination, activityLogDestination;
     private final PetScreenHost host;
     private final Callbacks callbacks;
     private final PetUi ui;
@@ -45,13 +58,19 @@ public class CareCircleScreen {
     private LinearLayout listHolder;
 
     /** @param viewerRole Owner, or the caregiver role of the person holding the phone. Null counts as not the owner. */
-    public CareCircleScreen(Activity a, String petId, String petName, String viewerRole,
-                            Supplier<List<Caregiver>> source, PetScreenHost host, Callbacks callbacks) {
+    public CareCircleScreen(Activity a, String petId, String petName, String viewerRole, String viewerUid,
+                            Supplier<List<Caregiver>> source, Supplier<CareAccess.Circle> circle,
+                            String careCircleAccessDestination, String activityLogDestination,
+                            PetScreenHost host, Callbacks callbacks) {
         this.a = a;
         this.petId = petId == null ? "" : petId;
         this.petName = petName == null ? "" : petName.trim();
         this.viewerRole = viewerRole;
+        this.viewerUid = viewerUid == null ? "" : viewerUid;
         this.source = source;
+        this.circle = circle;
+        this.careCircleAccessDestination = careCircleAccessDestination;
+        this.activityLogDestination = activityLogDestination;
         this.host = host;
         this.callbacks = callbacks;
         this.ui = new PetUi(a);
@@ -75,6 +94,8 @@ public class CareCircleScreen {
         root.addView(scrollBody.scroll);
 
         body.addView(ui.text("For " + displayName(), 16f, ui.ink, 600), ui.lpBottom(10));
+        String realAccess = realAccessSummary();
+        if (realAccess != null) body.addView(ui.text(realAccess, 13f, ui.sub, 600), ui.lpBottom(10));
         if (canManage()) {
             body.addView(ui.button("Invite Caregiver", this::showInviteSheet), ui.lpBottom(14));
         } else {
@@ -93,9 +114,15 @@ public class CareCircleScreen {
         TextView related = ui.text("Related", 14f, ui.sub, 700);
         ui.markHeading(related);
         body.addView(related, ui.lp(18, 8));
-        body.addView(linkRow("Care Circle Access", "Choose what caregivers can see and do", "Care Circle Access"), ui.lpBottom(8));
-        body.addView(linkRow("Activity Log", "See who did what and when", "Activity Log"), ui.lpBottom(8));
-        body.addView(linkRow("Sitter Mode", "Share a temporary link for a sitter", "Sitter Mode"), ui.lpBottom(8));
+        // Without a real circle loaded (signed out, or never shared) the legacy viewer role is all there
+        // is to go on, same as before. Once the real circle is known, only its real owner may change access
+        // or share a sitter link — a caregiver's app hides both.
+        boolean ownerOnlyLinksVisible = circle.get() == null ? canManage() : isRealOwner();
+        if (ownerOnlyLinksVisible) {
+            body.addView(linkRow("Care Circle Access", "Choose what caregivers can see and do", careCircleAccessDestination), ui.lpBottom(8));
+            body.addView(linkRow("Sitter Mode", "Share a temporary link for a sitter", "Sitter Mode"), ui.lpBottom(8));
+        }
+        body.addView(linkRow("Activity Log", "See who did what and when", activityLogDestination), ui.lpBottom(8));
 
         LinearLayout.LayoutParams dockParams =
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(78));
@@ -112,6 +139,22 @@ public class CareCircleScreen {
     /** Whether the person viewing may invite or cancel. Every control that changes the list asks this. */
     private boolean canManage() {
         return CaregiverRules.canManage(viewerRole);
+    }
+
+    /** Whether the viewer owns the pet's real Firestore circle (not just the local, preview-only viewer role). */
+    private boolean isRealOwner() {
+        CareAccess.Circle real = circle.get();
+        return real != null && real.isOwner(viewerUid);
+    }
+
+    /** "Shared with Mom (Family), Dad (Sitter)." when the pet is really shared, otherwise null. */
+    private String realAccessSummary() {
+        CareAccess.Circle real = circle.get();
+        if (real == null) return null;
+        List<String> others = new ArrayList<>();
+        for (CareAccess.Member m : real.members) if (!m.owner) others.add(m.name + " (" + m.role + ")");
+        if (others.isEmpty()) return displayName() + " is shared, but no one has real access yet.";
+        return "Real access: " + String.join(", ", others) + ".";
     }
 
     private void fillList() {
@@ -241,6 +284,14 @@ public class CareCircleScreen {
         int statusColor = person.isPending() ? ui.sub : ui.primary;
         labels.addView(ui.text(person.role + " · " + statusWord(person), 13f, statusColor, 700), ui.lpTop(2));
         line.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (person.isPending() && isRealOwner() && CareAccess.looksLikeEmail(person.contact)) {
+            TextView grant = ui.textButton("Grant access", () -> callbacks.grantAccess(person, error -> {
+                if (error != null) ui.announce(listHolder, error);
+                else { fillList(); ui.announce(listHolder, person.contact + " now has real access to " + displayName()); }
+            }));
+            line.addView(grant, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         return line;
     }
 

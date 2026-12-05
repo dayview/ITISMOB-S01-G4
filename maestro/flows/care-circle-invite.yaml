@@ -1,0 +1,16 @@
+# Care Circle: open the invite sheet and back out without sending one, since a real
+# invite shares text through an Android share sheet and needs a contact to send to.
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Care Circle"
+- assertVisible: "Invite Caregiver"
+
+- tapOn: "Invite Caregiver"
+- assertVisible: "Invite caregiver"
+- assertVisible: "Role"
+- back
+
+- assertVisible: "Invite Caregiver"
