@@ -264,20 +264,27 @@ public final class CareCircleRepository {
      * already a member of the real 11.1 circle (see SharedCircleRules.reconcile). A no-op when the circle
      * isn't loaded yet, there's nothing pending, or the pet was never shared.
      */
-    public void reconcileInvites(String petId, CaregiverRepository invites, Runnable onDone) {
+    public void reconcileInvites(String petId, CaregiverRepository invites, Consumer<Boolean> onDone) {
         List<Caregiver> checkable = new ArrayList<>();
         for (Caregiver c : invites.forPet(petId)) if (SharedCircleRules.canCheckAccount(c)) checkable.add(c);
-        if (checkable.isEmpty() || status != Status.READY || !petId.equals(this.petId)) { onDone.run(); return; }
+        if (checkable.isEmpty() || status != Status.READY || !petId.equals(this.petId)) { onDone.accept(false); return; }
         Map<String, String> emailToUid = new HashMap<>();
         int[] left = {checkable.size()};
         for (Caregiver c : checkable) {
             findAccountUid(c.contact, accountUid -> {
                 if (accountUid != null) emailToUid.put(SharedCircleRules.key(c.contact), accountUid);
                 if (--left[0] == 0) {
+                    boolean changed = false;
                     for (Caregiver updated : SharedCircleRules.reconcile(invites.forPet(petId), emailToUid, circle)) {
-                        if (CaregiverRules.STATUS_ACCEPTED.equals(updated.status)) invites.add(updated);
+                        if (CaregiverRules.STATUS_ACCEPTED.equals(updated.status)) {
+                            for (Caregiver original : checkable) if (original.id.equals(updated.id)) {
+                                invites.add(updated);
+                                changed = true;
+                                break;
+                            }
+                        }
                     }
-                    onDone.run();
+                    onDone.accept(changed);
                 }
             });
         }

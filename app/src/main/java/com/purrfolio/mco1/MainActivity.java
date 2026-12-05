@@ -448,7 +448,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
             case "Shared Care Circle Access":showSharedCareCircleAccess();return;
             case "Shared Activity Log":showSharedActivityLog();return;}
         if(ReferenceScreens.destinations.contains(destination)){
-            View view=new ReferenceScreens(this,selectedPet(),target->{render(target);},
+            View view=new ReferenceScreens(this,selectedPet(),logs,target->{render(target);},
                     ()->{choosePet();},()->{editPetPhoto();},
                     ()->{navigateBack();}).build(destination);
             setContentView(view);ViewCompat.requestApplyInsets(view);return;
@@ -554,8 +554,21 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     }
     private void showMyPets(){
         sharedPet=null;
-        if(auth.getCurrentUser()!=null)CareCircleRepository.loadSharedWithMe(list->{sharedPets=list;if(screen.equals("Pets"))render("Pets",false);});
+        if(auth.getCurrentUser()!=null)CareCircleRepository.loadSharedWithMe(list->{
+            boolean changed=!sameSharedPets(sharedPets,list);
+            sharedPets=list;
+            if(changed&&screen.equals("Pets"))render("Pets",false);
+        });
         showContent(new MyPetsScreen(this,savedPets(),petId(selectedPet()),sharedPets,petHost).build());
+    }
+    private static boolean sameSharedPets(List<SharedPet> current,List<SharedPet> updated){
+        if(current.size()!=updated.size())return false;
+        for(int i=0;i<current.size();i++){
+            SharedPet a=current.get(i),b=updated.get(i);
+            if(!a.id.equals(b.id)||!a.name.equals(b.name)||
+                    !a.ownerId.equals(b.ownerId)||!a.ownerName.equals(b.ownerName))return false;
+        }
+        return true;
     }
     private void showPetProfile(){showContent(new PetProfileScreen(this,Pet.fromJson(selectedPet()),petHost).build());}
     /** 3.1 Care Circle for the selected local pet: the people invited, saved on this phone. */
@@ -573,7 +586,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         CareCircleRepository circleRepo=CareCircleRepository.get();
         if(auth.getCurrentUser()!=null){
             circleRepo.watch(id);
-            circleRepo.reconcileInvites(id,repo,()->{if("Care Circle".equals(screen)||"Shared Pet".equals(screen))render(screen,false);});
+            circleRepo.reconcileInvites(id,repo,changed->{if(changed&&("Care Circle".equals(screen)||"Shared Pet".equals(screen)))render(screen,false);});
         }
         boolean forSharedPet=sharedPet!=null&&id.equals(sharedPet.id);
         showContent(new CareCircleScreen(this,id,name,viewerRole,CareCircleRepository.uid(),()->repo.forPet(id),

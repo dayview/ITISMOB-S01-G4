@@ -66,6 +66,7 @@ public class CareArtwork extends View {
             case "Wave": return "audio_lines";
             case "Link": return "link";
             case "Eye": return "eye";
+            case "EyeOff": return "eye_off";
             case "Share": return "share";
             case "QR": case "Microchip": return "qr_code";
             case "Edit": return "pencil";

@@ -12,6 +12,8 @@ const steps = [
   ['05-passport', 'Pet Passport', 'Pet passport'],
   ['06-care-circle', 'Care Circle', 'Care Circle'],
   ['07-sitter-mode', 'Sitter Mode', 'Sitter Mode'],
+  ['08-insights', 'Insights', 'Care insights'],
+  ['09-login-password', 'Log In', 'Log In'],
 ];
 
 await fs.mkdir(screens, { recursive: true });
@@ -30,8 +32,14 @@ try {
     const step = { screen, expected, screenshot: `screens/${file}.png`, status: 'passed' };
     try {
       await device.shell('am force-stop com.purrfolio.mco1');
-      await device.shell(`am start -n com.purrfolio.mco1/.MainActivity --es preview_screen '${screen}'`);
-      await device.wait({ text: expected }, { timeout: 10000 });
+      const launch = (await device.shell(`am start -n com.purrfolio.mco1/.MainActivity --es preview_screen ${JSON.stringify(screen)}`)).toString();
+      if (/\b(Error|Exception):/.test(launch)) throw new Error(launch.trim());
+      await device.wait({ text: new RegExp(expected, 'i') }, { timeout: 15000 });
+      if (screen === 'Insights') await device.wait({ text: /.*care logs? this week.*/i }, { timeout: 10000 });
+      if (screen === 'Log In') {
+        await device.tap({ desc: 'Show password' });
+        await device.wait({ desc: 'Hide password' }, { timeout: 5000 });
+      }
     } catch (error) {
       step.status = 'failed';
       step.error = error.message;

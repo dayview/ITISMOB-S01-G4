@@ -68,7 +68,7 @@ public class PhaseTwoScreens {
             "Activity Log","QR Privacy","Scan Pet ID","More"));
     private static final Set<String> CARE_KINDS=new HashSet<>(Arrays.asList("Feeding","Medication","Water",
             "Playtime","Vet Visit","Grooming","Home","Pets","Care","Notes","More","Plus","Back",
-            "Close","Arrow","Chevron","Check","Energy","Food","Mood","Mic","Wave","Link","Eye",
+            "Close","Arrow","Chevron","Check","Energy","Food","Mood","Mic","Wave","Link","Eye","EyeOff",
             "Share","QR","Microchip","Edit","Heart","Weight","Emergency"));
     protected final Activity a;
     protected final JSONObject pet;
@@ -230,9 +230,14 @@ public class PhaseTwoScreens {
         if(multiline){entry.setMinLines(2);entry.setGravity(Gravity.TOP);}
         labels.addView(entry,new LinearLayout.LayoutParams(-1,-2));box.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if(password){entry.setTransformationMethod(PasswordTransformationMethod.getInstance());
-            box.addView(action("Eye","Show or hide password",()->{int start=entry.getSelectionStart();
-                entry.setTransformationMethod(entry.getTransformationMethod()==null?PasswordTransformationMethod.getInstance():null);
-                entry.setSelection(Math.max(start,0));}),new LinearLayout.LayoutParams(dp(40),dp(40)));}
+            FrameLayout visibility=action("Eye","Show password",()->{});
+            visibility.setOnClickListener(v->{int cursor=entry.getSelectionStart();
+                boolean showing=entry.getTransformationMethod()!=null;
+                entry.setTransformationMethod(showing?null:PasswordTransformationMethod.getInstance());
+                entry.setSelection(Math.min(Math.max(cursor,0),entry.length()));
+                ((CareArtwork)visibility.getChildAt(0)).setArtwork(showing?"EyeOff":"Eye",primary);
+                visibility.setContentDescription(showing?"Hide password":"Show password");});
+            box.addView(visibility,new LinearLayout.LayoutParams(dp(40),dp(40)));}
         if(dropdown!=null){entry.setFocusable(false);Runnable pick=()->new AlertDialog.Builder(a).setTitle(label)
                 .setItems(dropdown.toArray(new String[0]),(dialog,index)->entry.setText(dropdown.get(index))).show();
             box.setOnClickListener(v->pick.run());entry.setOnClickListener(v->pick.run());

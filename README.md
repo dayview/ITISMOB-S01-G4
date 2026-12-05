@@ -15,7 +15,7 @@ Built for the ITISMOB course (section S01, group 4) as the MCO1 project.
 - **Sitter Mode:** create a seven-day link that shows a sitter the essentials in a web page. It can be turned off at any time.
 - **Light and dark themes** that follow the system setting.
 
-Some screens, such as the home schedule and wellness insights, show sample data. Features that need a backend are labelled when they are previews. See [`PRODUCT.md`](PRODUCT.md) for what is built and what is not.
+Some screens, such as the home schedule, show sample data. Care insights now count saved care logs for the selected pet; they do not assess health. Features that need a backend are labelled when they are previews. See [`PRODUCT.md`](PRODUCT.md) for what is built and what is not.
 
 ## Getting started
 
@@ -95,7 +95,7 @@ npm run test:android
 npm run report
 ```
 
-Set `ANDROID_SERIAL` if more than one device is connected. The walkthrough checks seven debug preview screens and writes screenshots to `e2e/test-results/screens/` plus an HTML report. It does not sign in or exercise the owner and caregiver account journey; use the demo accounts for that recording segment.
+Set `ANDROID_SERIAL` if more than one device is connected. The walkthrough checks nine debug preview screens, including real care insights and the password visibility toggle, and writes screenshots to `e2e/test-results/screens/` plus an HTML report. It does not sign in or exercise the owner and caregiver account journey; use the demo accounts for that recording segment.
 
 ## Project structure
 

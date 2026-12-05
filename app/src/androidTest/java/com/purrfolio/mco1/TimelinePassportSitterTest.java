@@ -18,7 +18,9 @@ import java.util.function.Function;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.Assume;
 import org.junit.runner.RunWith;
+import com.google.firebase.auth.FirebaseAuth;
 
 /**
  * F5.6 Pet Timeline, F5.7 Pet Passport, and Sitter Mode's signed-out state. Each screen is
@@ -152,6 +154,7 @@ public class TimelinePassportSitterTest {
 
     @Test
     public void sitterModeAsksASignedOutUserToLogInBeforeCreatingALink() throws JSONException {
+        Assume.assumeTrue("This gate applies only when signed out", FirebaseAuth.getInstance().getCurrentUser()==null);
         List<String> seen = new ArrayList<>();
         AtomicReference<String> destination = new AtomicReference<>();
         JSONObject pet = new JSONObject().put("id", "pet-1").put("name", "Mochi");

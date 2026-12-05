@@ -45,9 +45,10 @@ import org.json.JSONObject;
 
 /** Reference screen presentation; persistence remains in MainActivity. */
 public class ReferenceScreens {
-    public static final Set<String> destinations=new HashSet<>(Arrays.asList("Home","Pet Detail","Care","Sitter Mode"));
+    public static final Set<String> destinations=new HashSet<>(Arrays.asList("Home","Pet Detail","Insights","Care","Sitter Mode"));
     private final Activity a;
     private final JSONObject pet;
+    private final java.util.List<JSONObject> careLogs;
     private final Consumer<String> go;
     private final Runnable choose,onPetPhoto,onBack;
     private final boolean night;
@@ -56,8 +57,10 @@ public class ReferenceScreens {
     private LinearLayout content;
 
     public ReferenceScreens(Activity a,JSONObject pet,Consumer<String> go,Runnable choose,
+            Runnable onPetPhoto,Runnable onBack){this(a,pet,java.util.Collections.emptyList(),go,choose,onPetPhoto,onBack);}
+    public ReferenceScreens(Activity a,JSONObject pet,java.util.List<JSONObject> careLogs,Consumer<String> go,Runnable choose,
             Runnable onPetPhoto,Runnable onBack){
-        this.a=a;this.pet=pet;this.go=go;this.choose=choose;this.onPetPhoto=onPetPhoto;this.onBack=onBack;
+        this.a=a;this.pet=pet;this.careLogs=careLogs;this.go=go;this.choose=choose;this.onPetPhoto=onPetPhoto;this.onBack=onBack;
         night=(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         bg=color(night?"#101014":"#FCF9FF");surface=color(night?"#1C1B26":"#F2EBF7");
         elevated=color(night?"#24222F":"#EBE0F3");lavender=color("#D8B4F8");
@@ -104,7 +107,7 @@ public class ReferenceScreens {
     private void preview(String message){new AlertDialog.Builder(a).setTitle("Frontend preview").setMessage(message).setPositiveButton("OK",null).show();}
     private Bitmap photo(){if(photo!=null)return photo;String uri=pet.optString("photoUri");
         if(!uri.isEmpty())try(InputStream stream=a.getContentResolver().openInputStream(Uri.parse(uri))){if(stream!=null)photo=BitmapFactory.decodeStream(stream);}catch(Exception ignored){}
-        if(photo==null)photo=BitmapFactory.decodeResource(a.getResources(),R.drawable.purrfolio_cat_hero);return photo;}
+        return photo;}
     private void header(String label,String extra){LinearLayout r=row();r.addView(action("Back","Back",()->onBack.run()));
         TextView heading=title(label);heading.setGravity(Gravity.CENTER);heading.setMaxLines(1);
         if(label.contains("⌄"))heading.setOnClickListener(v->choose.run());
@@ -115,11 +118,13 @@ public class ReferenceScreens {
         add(r,64,12);}
     private void header(String label){header(label,null);}
     private FrameLayout portrait(int size){FrameLayout frame=new FrameLayout(a);frame.setBackground(shape(primary,size,true));pad(frame,3,3);
-        Bitmap source=photo();Bitmap cropped=Bitmap.createBitmap(source,(int)(source.getWidth()*.18f),(int)(source.getHeight()*.22f),
-                (int)(source.getWidth()*.65f),(int)(source.getHeight()*.65f));
-        ImageView image=new ImageView(a);image.setImageBitmap(cropped);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setBackground(shape(surface,size));image.setClipToOutline(true);image.setContentDescription(name()+" portrait");
-        frame.addView(image,new FrameLayout.LayoutParams(-1,-1));frame.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));return frame;}
+        Bitmap source=photo();
+        if(source==null){frame.addView(icon("Pets",Math.max(36,size/2)),new FrameLayout.LayoutParams(dp(Math.max(36,size/2)),dp(Math.max(36,size/2)),Gravity.CENTER));
+            frame.setContentDescription(name()+" has no saved photo");}
+        else {ImageView image=new ImageView(a);image.setImageBitmap(source);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(shape(surface,size));image.setClipToOutline(true);image.setContentDescription(name()+" portrait");
+            frame.addView(image,new FrameLayout.LayoutParams(-1,-1));}
+        frame.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));return frame;}
     public View build(String screen){
         WindowCompat.setDecorFitsSystemWindows(a.getWindow(),false);
         WindowCompat.getInsetsController(a.getWindow(),a.getWindow().getDecorView()).setAppearanceLightStatusBars(!night);
@@ -132,7 +137,7 @@ public class ReferenceScreens {
             view.setPadding(safe.left,safe.top,safe.right,safe.bottom);return insets;});
         if(screen.equals("Care")){((LinearLayout.LayoutParams)binding.referenceScroll.getLayoutParams()).topMargin=dp(38);
             binding.dockContainer.setVisibility(View.GONE);}
-        switch(screen){case "Home":home();break;case "Pet Detail":overview();break;case "Care":logCare();break;
+        switch(screen){case "Home":home();break;case "Pet Detail":overview();break;case "Insights":insights();break;case "Care":logCare();break;
             case "Sitter Mode":sitter();break;}
         if(!screen.equals("Care"))binding.dockContainer.addView(dock(screen));
         ViewCompat.requestApplyInsets(root);return root;
@@ -219,26 +224,47 @@ public class ReferenceScreens {
         header.addView(action("More","Pet options",this::petOptions),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));
         add(header,64,12);
     }
-    private void overview(){overviewHeader();PetRings rings=new PetRings(a,photo(),!night,()->onPetPhoto.run());
-        rings.setContentDescription("Pet wellness rings. Tap the pet photo to edit, change, or remove it.");add(rings,330,12);
-        LinearLayout metrics=row();String[] kinds={"Energy","Food","Water","Mood"},values={"Good","3/4","2/3","Great"};
-        int[] colors={mint,primary,blue,mint};
-        for(int i=0;i<4;i++){LinearLayout cell=col();cell.setGravity(Gravity.CENTER);
-            cell.addView(icon(kinds[i],34),new LinearLayout.LayoutParams(dp(34),dp(34)));
-            TextView label=text(kinds[i],12,ink,600);label.setGravity(Gravity.CENTER);label.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    private int careCount(String kind,long since,long until){int count=0;String id=pet.optString("id");
+        for(JSONObject entry:careLogs){if(entry==null)continue;
+            boolean samePet=id.equals(entry.optString("petId")) ||
+                    (entry.optString("petId").isEmpty()&&name().equals(entry.optString("pet")));
+            long when=entry.optLong("occurredAt",0);
+            if(samePet&&when>=since&&when<until&&(kind==null||kind.equals(entry.optString("kind"))))count++;}
+        return count;}
+    private void overview(){overviewHeader();FrameLayout petPhoto=portrait(220);
+        petPhoto.setOnClickListener(v->onPetPhoto.run());petPhoto.setContentDescription("Change "+name()+"'s photo");
+        LinearLayout photoRow=row();photoRow.setGravity(Gravity.CENTER);photoRow.addView(petPhoto);add(photoRow,240,12);
+        long now=System.currentTimeMillis(),week=7L*24*60*60*1000;
+        String[] kinds={"Care logs","Feeding","Water","Playtime"},icons={"Care","Food","Water","Mood"};
+        LinearLayout metrics=row();for(int i=0;i<kinds.length;i++){LinearLayout cell=col();cell.setGravity(Gravity.CENTER);
+            cell.addView(icon(icons[i],30),new LinearLayout.LayoutParams(dp(30),dp(30)));
+            TextView label=text(kinds[i],12,ink,600);label.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);cell.addView(label,lp);
-            int valueColor=night?colors[i]:colors[i]==mint?color("#28755F"):colors[i]==blue?color("#396B9C"):primary;
-            TextView value=text(values[i],18,valueColor,800);value.setGravity(Gravity.CENTER);value.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);cell.addView(value);
-            metrics.addView(cell,new LinearLayout.LayoutParams(0,dp(90),1));}
+            String kind=i==0?null:kinds[i];TextView value=text(String.valueOf(careCount(kind,now-week,now+1)),18,primary,800);
+            value.setGravity(Gravity.CENTER);cell.addView(value);metrics.addView(cell,new LinearLayout.LayoutParams(0,dp(90),1));}
         add(metrics,92,18);spacer(10);
         LinearLayout card=row();card.setBackground(shape(surface,22,true));pad(card,20,18);
-        LinearLayout copy=col();copy.addView(title("Insights",20));TextView description=text(name()+" seems more playful\ntoday! +20% playtime\ncompared to last week.",15,sub);
+        LinearLayout copy=col();copy.addView(title("Care insights",20));
+        int total=careCount(null,now-week,now+1);
+        TextView description=text(total==0?"No care logs in the past 7 days. Add one to start seeing activity.":
+                total+" care "+(total==1?"log":"logs")+" in the past 7 days. View the breakdown.",15,sub);
         LinearLayout.LayoutParams dp2=new LinearLayout.LayoutParams(-1,-2);dp2.topMargin=dp(8);copy.addView(description,dp2);
         card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));LinearLayout side=col();side.setGravity(Gravity.CENTER_VERTICAL);
         CareArtwork wave=icon("Wave",50);wave.setBackground(shape(elevated,30));side.addView(wave);card.addView(side);
-        card.setContentDescription("Illustrative insights preview. No health analysis is connected.");
-        card.setOnClickListener(v->preview("These wellness rings and insights are reference examples. Open Care History to view your saved entries."));
+        card.setContentDescription("Care insights. "+description.getText());
+        card.setOnClickListener(v->go.accept("Insights"));
         add(card,150);
+    }
+    private void insights(){header("Care insights");long now=System.currentTimeMillis(),week=7L*24*60*60*1000;
+        int current=careCount(null,now-week,now+1),previous=careCount(null,now-2*week,now-week);
+        add(title(current+" care "+(current==1?"log":"logs")+" this week",24),-2,10);
+        add(text("Previous 7 days: "+previous+". Counts come from saved care logs for "+name()+".",15,sub),-2,22);
+        String[] kinds={"Feeding","Water","Playtime","Medication","Vitamins","Grooming","Vet Visit","Observation","Other"};
+        for(String kind:kinds){int count=careCount(kind,now-week,now+1);
+            LinearLayout line=row();line.setBackground(shape(surface,16,true));pad(line,18,14);
+            line.addView(text(kind,16,ink,600),new LinearLayout.LayoutParams(0,-2,1));
+            line.addView(text(String.valueOf(count),17,primary,700));add(line,-2,8);}
+        spacer(14);add(button("Open care history",false,()->go.accept("Care History")),52,20);
     }
     private void logCare(){spacer(4);content.setBackground(shape(surface,28,true));
         View handle=new View(a);handle.setBackground(shape(sub,4));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(40),dp(4));
