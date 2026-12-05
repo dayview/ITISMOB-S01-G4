@@ -22,6 +22,9 @@ public interface PetScreenHost {
     /** Make the pet at index the selected pet and open it. */
     void selectPet(int index);
 
+    /** Open a pet someone else shared with the signed-in user (3.1 Care Circle), read-only. */
+    void openSharedPet(SharedPet pet);
+
     /** Development only: copy a demo pet into the saved pets. */
     void addDemoPet(Pet pet);
 
