@@ -73,6 +73,10 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     /** Debug builds only: --es preview_role Sitter shows Care Circle as that role. Never saved. */
     private String previewRole;
     private final List<JSONObject> pets=new ArrayList<>(),logs=new ArrayList<>(),reminders=new ArrayList<>();
+    /** The pet whose Shared Pet hub is open, or null when viewing a local pet. Not in pets: it's someone else's. */
+    private SharedPet sharedPet;
+    /** Cached result of the last CareCircleRepository.loadSharedWithMe() call, shown on My Pets. */
+    private List<SharedPet> sharedPets=new ArrayList<>();
     private boolean night;
     private MediaRecorder recorder;
     private File recordingFile;
@@ -393,8 +397,16 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
             case "Add Document":showAddDocument();return;
             case "Pet Passport":showPassport();return;
             case "Pet Timeline":showTimeline();return;
-            // Signed in: 11.1's Firestore Care Circle in PhaseTwoScreens. Signed out: 3.1's invites saved on this phone.
-            case "Care Circle":if(auth.getCurrentUser()==null){showCareCircle();return;}break;}
+            // CareCircleScreen shows 3.1's invites saved on this phone, reconciled against 11.1's real
+            // Firestore circle when signed in (so a local invite becomes Accepted once it has real access).
+            case "Care Circle":showCareCircle();return;
+            case "Shared Pet":showSharedPetHub();return;
+            case "Shared Reminders":showSharedReminders();return;
+            case "Shared Documents":showSharedDocuments();return;
+            case "Shared Timeline":showSharedTimeline();return;
+            case "Shared Care Circle":if(sharedPet!=null){showCareCircleFor(sharedPet.id,sharedPet.name);return;}break;
+            case "Shared Care Circle Access":showSharedCareCircleAccess();return;
+            case "Shared Activity Log":showSharedActivityLog();return;}
         if(ReferenceScreens.destinations.contains(destination)){
             View view=new ReferenceScreens(this,selectedPet(),target->{render(target);},
                     ()->{choosePet();},()->{editPetPhoto();},
@@ -452,7 +464,12 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         @Override public void back(){navigateBack();}
         @Override public void choosePhoto(){launchPhotoPicker();}
         @Override public void savePet(Pet pet,boolean adding){commitPet(pet,adding);}
-        @Override public void selectPet(int index){petIndex=index;render("Pet Detail");}
+        @Override public void selectPet(int index){sharedPet=null;petIndex=index;render("Pet Detail");}
+        @Override public void openSharedPet(SharedPet pet){
+            sharedPet=pet;
+            if(auth.getCurrentUser()!=null)CareCircleRepository.get().watch(pet.id);
+            render("Shared Pet");
+        }
         @Override public void addDemoPet(Pet pet){
             pets.add(pet.withId(UUID.randomUUID().toString()).toJson());
             petIndex=pets.size()-1;
@@ -495,16 +512,34 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         if(petDraft==null||petDraft.mode!=PetDraft.EDIT||!petDraft.id.equals(current.id))petDraft=PetDraft.forEdit(current);
         showContent(new EditPetScreen(this,petDraft,savedPets(),petHost).build());
     }
-    private void showMyPets(){showContent(new MyPetsScreen(this,savedPets(),petId(selectedPet()),petHost).build());}
+    private void showMyPets(){
+        sharedPet=null;
+        if(auth.getCurrentUser()!=null)CareCircleRepository.loadSharedWithMe(list->{sharedPets=list;if(screen.equals("Pets"))render("Pets",false);});
+        showContent(new MyPetsScreen(this,savedPets(),petId(selectedPet()),sharedPets,petHost).build());
+    }
     private void showPetProfile(){showContent(new PetProfileScreen(this,Pet.fromJson(selectedPet()),petHost).build());}
-    /** 3.1 Care Circle: the people invited to help with the selected pet, saved on this phone. */
-    private void showCareCircle(){
-        String id=petId(selectedPet());
+    /** 3.1 Care Circle for the selected local pet: the people invited, saved on this phone. */
+    private void showCareCircle(){showCareCircleFor(petId(selectedPet()),selectedPet().optString("name"));}
+    /**
+     * 3.1 Care Circle for any pet (local or shared with me): local invites (CaregiverRepository), reconciled
+     * against the real 11.1 Firestore circle when signed in, so a local invite becomes Accepted once its
+     * email is actually a member, and the owner can "Grant access" to turn a pending one into real access.
+     */
+    private void showCareCircleFor(String id,String name){
         CaregiverRepository repo=CaregiverRepository.inPreferences(preferences);
         // Owner unless a role was saved for this pet. A debug preview role wins, without being saved.
         String viewerRole=previewRole!=null?CaregiverRules.viewerRoleOrDefault(previewRole)
                 :ViewerRoleRepository.inPreferences(preferences).forPet(id);
-        showContent(new CareCircleScreen(this,id,selectedPet().optString("name"),viewerRole,()->repo.forPet(id),petHost,
+        CareCircleRepository circleRepo=CareCircleRepository.get();
+        if(auth.getCurrentUser()!=null){
+            circleRepo.watch(id);
+            circleRepo.reconcileInvites(id,repo,()->{if("Care Circle".equals(screen)||"Shared Pet".equals(screen))render(screen,false);});
+        }
+        boolean forSharedPet=sharedPet!=null&&id.equals(sharedPet.id);
+        showContent(new CareCircleScreen(this,id,name,viewerRole,CareCircleRepository.uid(),()->repo.forPet(id),
+                ()->auth.getCurrentUser()==null?null:circleRepo.circle(),
+                forSharedPet?"Shared Care Circle Access":"Care Circle Access",
+                forSharedPet?"Shared Activity Log":"Activity Log",petHost,
                 new CareCircleScreen.Callbacks(){
                     @Override public String invite(String contact,String role){
                         // The screen already checked; this is the one that saves, so it checks too.
@@ -515,10 +550,74 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
                                 CaregiverRules.STATUS_PENDING,System.currentTimeMillis()));
                         return null;}
                     @Override public void cancelInvite(Caregiver person){if(CaregiverRules.canManage(viewerRole))repo.remove(person.id);}
+                    @Override public void grantAccess(Caregiver person,Consumer<String> done){
+                        circleRepo.addCaregiver(person.contact,person.role,done::accept);}
                 }).build());}
     private void showTimeline(){
         String id=petId(selectedPet());BackendHub.get().watchDocuments(id);
         showContent(new TimelineScreen(this,selectedPet().optString("name"),()->timelineEntries(id),auth.getCurrentUser()!=null,petHost,this::openTimelineDocument).build());}
+
+    // ---- 3.1 Care Circle / pet sync: a pet someone else shared with the signed-in user ----
+    private PetRef sharedRef(){return new PetRef(sharedPet.id,sharedPet.name);}
+    /** A synthetic pet JSON with just id+name, the only fields PhaseTwoScreens' Care Circle and Activity
+        Log destinations read, so those screens work for a shared pet without it being a local pet. */
+    private JSONObject sharedPetJson(){return new SafeJson().put("id",sharedPet.id).put("name",sharedPet.name);}
+    private void showSharedPetHub(){
+        if(sharedPet==null){render("Pets",false);return;}
+        CareCircleRepository repo=auth.getCurrentUser()==null?null:CareCircleRepository.get();
+        CareCircleRepository.Status status=auth.getCurrentUser()==null?CareCircleRepository.Status.SIGNED_OUT:repo.status();
+        CareAccess.Circle circle=repo==null?null:repo.circle();
+        showContent(new SharedPetScreen(this,sharedPet,status,circle,CareCircleRepository.uid(),new SharedPetScreen.Host(){
+            @Override public void go(String destination){render(destination);}
+            @Override public void back(){navigateBack();}
+        }).build());
+    }
+    private void showSharedReminders(){
+        if(sharedPet==null){render("Pets",false);return;}
+        ScreenRemindersBinding binding=ScreenRemindersBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());
+        applyLegacyInsets(binding.remindersRoot);bindSharedHeader(binding.header,"Reminders");bindCareDock(binding.bottomNav,"Reminders");
+        new RemindersScreen(this,binding,Collections.singletonList(sharedRef()),sharedRef()).bind();
+    }
+    private void showSharedDocuments(){
+        if(sharedPet==null){render("Pets",false);return;}
+        ScreenDocumentsBinding binding=ScreenDocumentsBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());
+        applyLegacyInsets(binding.documentsRoot);bindSharedHeader(binding.header,"Documents");bindCareDock(binding.bottomNav,"Browse Records");
+        new DocumentsScreen(this,binding,sharedRef(),
+                ()->note("Adding documents for a pet shared with you isn't available yet.")).bind();
+    }
+    private void showSharedTimeline(){
+        if(sharedPet==null){render("Pets",false);return;}
+        BackendHub.get().watchDocuments(sharedPet.id);
+        showContent(new TimelineScreen(this,sharedPet.name,()->timelineEntries(sharedPet.id),
+                auth.getCurrentUser()!=null,petHost,this::openTimelineDocument).build());
+    }
+    /** Same legacy header as bindLegacyHeader, but naming the shared pet instead of selectedPet(). */
+    private void bindSharedHeader(LegacyScreenHeaderBinding binding,String title){
+        binding.screenTitle.setText(title);binding.petChooser.setText(sharedPet.name+" ⌄");
+        BrandType.apply(binding.backButton,true,600);BrandType.apply(binding.screenTitle,true,600);
+        BrandType.apply(binding.petChooser,false,700);
+        binding.backButton.setOnClickListener(v->navigateBack());binding.petChooser.setOnClickListener(v->render("Shared Pet"));
+    }
+    /** PhaseTwoScreens' "Care Circle Access" and "Activity Log", built for a shared pet instead of selectedPet().
+        Its own internal navigation between those two and "Care Circle" is kept inside the shared-pet flow. */
+    private View sharedPhaseTwo(String destination){
+        Consumer<String> sharedGo=dest->{switch(dest){
+            case "Care Circle":render("Shared Care Circle");return;
+            case "Care Circle Access":render("Shared Care Circle Access");return;
+            case "Activity Log":render("Shared Activity Log");return;
+            default:render(dest);}};
+        return new PhaseTwoScreens(this,sharedPetJson(),pets,logs,reminders,sharedGo,()->{},
+                index->{},(values,adding)->{},(kind,detail)->{},()->{},t->{},()->{},
+                Collections::emptyList,e->{},()->{},r->{},account,this::navigateBack,null,adding->{}).build(destination);
+    }
+    private void showSharedCareCircleAccess(){
+        if(sharedPet==null){render("Pets",false);return;}
+        showContent(sharedPhaseTwo("Care Circle Access"));
+    }
+    private void showSharedActivityLog(){
+        if(sharedPet==null){render("Pets",false);return;}
+        showContent(sharedPhaseTwo("Activity Log"));
+    }
     /** A document row was tapped in the timeline. It is either saved on this phone or an online one. */
     private void openTimelineDocument(String documentId){
         for(LocalDocument local:LocalDocumentRepository.inPreferences(preferences).list()){
@@ -775,7 +874,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         view.getRoot().setOnClickListener(v->{if(!checked){AppTheme.select(this,choice);render("App Theme");}});
     }
     private void choosePet(){String[] names=new String[pets.size()];for(int i=0;i<pets.size();i++)names[i]=pets.get(i).optString("name");
-        new AlertDialog.Builder(this).setTitle("Choose a pet").setItems(names,(d,index)->{petIndex=index;render(screen);})
+        new AlertDialog.Builder(this).setTitle("Choose a pet").setItems(names,(d,index)->{sharedPet=null;petIndex=index;render(screen);})
                 .setPositiveButton("Add pet",(d,w)->render("Add Your Pet"))
                 .setNegativeButton("Cancel",null).show();}
     private void addReminder(){DialogAddReminderBinding binding=DialogAddReminderBinding.inflate(getLayoutInflater());

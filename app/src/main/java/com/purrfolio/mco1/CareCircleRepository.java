@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * 11.1 Care Circle Access Control: reads and changes who can open a pet and what they may do.
@@ -36,6 +37,7 @@ public final class CareCircleRepository {
     public enum Status { SIGNED_OUT, LOADING, NOT_SHARED, UNCONFIRMED, READY, NO_ACCESS, ERROR }
     /** null on success, otherwise a message to show the user */
     public interface Done { void onDone(String error); }
+    public interface SharedPetsCallback { void onResult(List<SharedPet> pets); }
 
     private final List<Runnable> observers = new ArrayList<>();
     private ListenerRegistration listener;
@@ -227,4 +229,57 @@ public final class CareCircleRepository {
     public void observe(Runnable observer) { if (!observers.contains(observer)) observers.add(observer); }
     public void unobserve(Runnable observer) { observers.remove(observer); }
     private void notifyObservers() { for (Runnable o : new ArrayList<>(observers)) o.run(); }
+
+    /**
+     * Pets shared with the signed-in user by someone else (3.1 Care Circle / pet sync): every pets/{petId}
+     * this uid is a member of, minus the ones this uid owns (those are already the owner's local pets).
+     */
+    public static void loadSharedWithMe(SharedPetsCallback callback) {
+        String user = uid();
+        if (user.isEmpty()) { callback.onResult(new ArrayList<>()); return; }
+        FirebaseFirestore.getInstance().collection("pets").whereArrayContains("members", user).get()
+                .addOnCompleteListener(task -> {
+                    List<SharedPet> all = new ArrayList<>();
+                    if (task.isSuccessful()) {
+                        for (DocumentSnapshot d : task.getResult().getDocuments()) {
+                            all.add(new SharedPet(d.getId(), d.getString("name"), d.getString("ownerId"), d.getString("ownerName")));
+                        }
+                    }
+                    callback.onResult(SharedCircleRules.sharedWithMe(all, user));
+                });
+    }
+
+    /** The uid of the Purrfolio account using this email, or null when there isn't one. Same lookup as addCaregiver(). */
+    private static void findAccountUid(String email, Consumer<String> result) {
+        String typed = email.trim();
+        List<String> variants = typed.equals(typed.toLowerCase()) ? Collections.singletonList(typed)
+                : Arrays.asList(typed, typed.toLowerCase());
+        FirebaseFirestore.getInstance().collection("users").whereIn("email", variants).limit(1).get()
+                .addOnCompleteListener(task -> result.accept(task.isSuccessful() && !task.getResult().isEmpty()
+                        ? task.getResult().getDocuments().get(0).getId() : null));
+    }
+
+    /**
+     * Marks a pet's local 3.1 invites as Accepted once their email belongs to a Purrfolio account that is
+     * already a member of the real 11.1 circle (see SharedCircleRules.reconcile). A no-op when the circle
+     * isn't loaded yet, there's nothing pending, or the pet was never shared.
+     */
+    public void reconcileInvites(String petId, CaregiverRepository invites, Runnable onDone) {
+        List<Caregiver> checkable = new ArrayList<>();
+        for (Caregiver c : invites.forPet(petId)) if (SharedCircleRules.canCheckAccount(c)) checkable.add(c);
+        if (checkable.isEmpty() || status != Status.READY || !petId.equals(this.petId)) { onDone.run(); return; }
+        Map<String, String> emailToUid = new HashMap<>();
+        int[] left = {checkable.size()};
+        for (Caregiver c : checkable) {
+            findAccountUid(c.contact, accountUid -> {
+                if (accountUid != null) emailToUid.put(SharedCircleRules.key(c.contact), accountUid);
+                if (--left[0] == 0) {
+                    for (Caregiver updated : SharedCircleRules.reconcile(invites.forPet(petId), emailToUid, circle)) {
+                        if (CaregiverRules.STATUS_ACCEPTED.equals(updated.status)) invites.add(updated);
+                    }
+                    onDone.run();
+                }
+            });
+        }
+    }
 }

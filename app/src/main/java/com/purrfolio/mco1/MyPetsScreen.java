@@ -18,13 +18,15 @@ public class MyPetsScreen {
     private final Activity a;
     private final List<Pet> pets;
     private final String selectedId;
+    private final List<SharedPet> sharedPets;
     private final PetScreenHost host;
     private final PetUi ui;
 
-    public MyPetsScreen(Activity a, List<Pet> pets, String selectedId, PetScreenHost host) {
+    public MyPetsScreen(Activity a, List<Pet> pets, String selectedId, List<SharedPet> sharedPets, PetScreenHost host) {
         this.a = a;
         this.pets = pets;
         this.selectedId = selectedId;
+        this.sharedPets = sharedPets == null ? new ArrayList<>() : sharedPets;
         this.host = host;
         this.ui = new PetUi(a);
     }
@@ -55,6 +57,15 @@ public class MyPetsScreen {
             int position = index;
             body.addView(card(pet, ui.portrait(pet.photoUri, pet.species, 72, pet.name + "'s photo"),
                     pet.id.equals(selectedId), false, () -> host.selectPet(position)), ui.lpBottom(12));
+        }
+
+        if (!sharedPets.isEmpty()) {
+            android.widget.TextView heading = ui.text("Shared with me", 16f, ui.sub, 700);
+            ui.markHeading(heading);
+            body.addView(heading, ui.lp(10, 10));
+            for (SharedPet shared : sharedPets) {
+                body.addView(sharedCard(shared), ui.lpBottom(12));
+            }
         }
 
         if (DemoPets.enabled(a)) {
@@ -107,6 +118,33 @@ public class MyPetsScreen {
 
         String state = selected ? ", selected pet" : demo ? ", demo pet" : "";
         card.setContentDescription(pet.name + ", " + kind + ", " + age + state);
+        ui.role(card, Button.class);
+        return card;
+    }
+
+    /** A pet someone else shared (3.1 Care Circle): read-only, so no edit or delete, and selecting it
+        opens the Shared Pet hub instead of Pet Detail. */
+    private View sharedCard(SharedPet pet) {
+        LinearLayout card = ui.row();
+        card.setMinimumHeight(ui.dp(84));
+        card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setBackground(ui.interactiveBackground(ui.surface, 22, ui.outline));
+        card.setOnClickListener(v -> host.openSharedPet(pet));
+        LinearLayout.LayoutParams portraitParams = new LinearLayout.LayoutParams(ui.dp(56), ui.dp(56));
+        portraitParams.rightMargin = ui.dp(14);
+        card.addView(ui.portrait("", "", 56, pet.name + "'s photo"), portraitParams);
+
+        LinearLayout labels = ui.column();
+        labels.addView(ui.text(pet.name, 20f, ui.primary, 600, true), ui.lp());
+        labels.addView(ui.text("Shared by " + pet.ownerName, 14f, ui.sub), ui.lpTop(4));
+        card.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams chevron = new LinearLayout.LayoutParams(ui.dp(24), ui.dp(24));
+        chevron.gravity = Gravity.CENTER_VERTICAL;
+        card.addView(ui.icon("Chevron", 24), chevron);
+
+        card.setContentDescription(pet.name + ", shared by " + pet.ownerName);
         ui.role(card, Button.class);
         return card;
     }
