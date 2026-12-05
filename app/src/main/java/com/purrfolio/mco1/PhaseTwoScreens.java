@@ -230,14 +230,16 @@ public class PhaseTwoScreens {
         if(multiline){entry.setMinLines(2);entry.setGravity(Gravity.TOP);}
         labels.addView(entry,new LinearLayout.LayoutParams(-1,-2));box.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if(password){entry.setTransformationMethod(PasswordTransformationMethod.getInstance());
-            FrameLayout visibility=action("Eye","Show password",()->{});
-            visibility.setOnClickListener(v->{int cursor=entry.getSelectionStart();
-                boolean showing=entry.getTransformationMethod()!=null;
-                entry.setTransformationMethod(showing?null:PasswordTransformationMethod.getInstance());
-                entry.setSelection(Math.min(Math.max(cursor,0),entry.length()));
-                ((CareArtwork)visibility.getChildAt(0)).setArtwork(showing?"EyeOff":"Eye",primary);
-                visibility.setContentDescription(showing?"Hide password":"Show password");});
-            box.addView(visibility,new LinearLayout.LayoutParams(dp(40),dp(40)));}
+            // Crossed-out eye while the password is hidden, open eye while it is shown.
+            FrameLayout[] toggle=new FrameLayout[1];
+            toggle[0]=action("EyeOff","Show password",()->{int start=entry.getSelectionStart();
+                boolean show=entry.getTransformationMethod()!=null;
+                entry.setTransformationMethod(show?null:PasswordTransformationMethod.getInstance());
+                entry.setSelection(Math.max(start,0));
+                ((CareArtwork)toggle[0].getChildAt(0)).setArtwork(show?"Eye":"EyeOff",primary);
+                toggle[0].setContentDescription(show?"Hide password":"Show password");
+                toggle[0].announceForAccessibility(show?"Password shown":"Password hidden");});
+            box.addView(toggle[0],new LinearLayout.LayoutParams(dp(40),dp(40)));}
         if(dropdown!=null){entry.setFocusable(false);Runnable pick=()->new AlertDialog.Builder(a).setTitle(label)
                 .setItems(dropdown.toArray(new String[0]),(dialog,index)->entry.setText(dropdown.get(index))).show();
             box.setOnClickListener(v->pick.run());entry.setOnClickListener(v->pick.run());
