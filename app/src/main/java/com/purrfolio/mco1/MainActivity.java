@@ -18,6 +18,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -86,10 +88,19 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     private PetDraft petDraft;
     private Runnable formBackHandler;
     private static final List<String> PET_FORM_SCREENS=Arrays.asList("Add Your Pet","Edit Pet Profile");
+    // ---- 4.3 Conversational Care Capture: TTS asks for whatever CareCapture couldn't parse, then re-listens ----
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private CareCapture.Draft voiceDraft;
+    private String voicePendingField;
+    private int voiceFollowUps;
     private final ActivityResultLauncher<Intent> speechResult=registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),result->{
                 ArrayList<String> words=result.getData()==null?null:result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if(words!=null&&!words.isEmpty())captureVoice(words.get(0));else note("No speech was recognized.");
+                String heard=(words!=null&&!words.isEmpty())?words.get(0):null;
+                if(voicePendingField!=null)onVoiceFollowUpAnswer(heard);
+                else if(heard!=null)captureVoice(heard);
+                else note("No speech was recognized.");
             });
     private final ActivityResultLauncher<String> audioPermission=registerForActivityResult(
             new ActivityResultContracts.RequestPermission(),granted->{
@@ -320,6 +331,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         night=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         restore();
         startCareBackup();
+        initVoiceFollowUpTts();
         if(state!=null){ArrayList<String> history=state.getStringArrayList("screenHistory");if(history!=null)screenHistory.addAll(history);
             petDraft=PetDraft.fromBundle(state.getBundle("petDraft"));}
         String destination=state==null?null:state.getString("screen");
@@ -782,14 +794,62 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
                     logs.remove(entry);save();render("Care History");}).setNegativeButton("Cancel",null).show();
     }
     private void recognizeVoice(){
+        voicePendingField=null;
+        launchRecognizer("Describe your pet's care");
+    }
+    private void launchRecognizer(String prompt){
         Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT,"Describe your pet's care");
-        try{speechResult.launch(intent);}catch(Exception error){note("Speech recognition is unavailable on this device.");}
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT,prompt);
+        try{speechResult.launch(intent);}
+        catch(Exception error){
+            String field=voicePendingField;voicePendingField=null;
+            if(field!=null)showVoiceConfirmDialog(voiceDraft);
+            else note("Speech recognition is unavailable on this device.");
+        }
     }
+    private List<String> petNames(){List<String> names=new ArrayList<>();for(JSONObject pet:pets)names.add(pet.optString("name"));return names;}
+    private void initVoiceFollowUpTts(){
+        tts=new TextToSpeech(this,status->ttsReady=status==TextToSpeech.SUCCESS);
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+            @Override public void onStart(String utteranceId){}
+            @Override public void onDone(String utteranceId){runOnUiThread(MainActivity.this::launchFollowUpRecognition);}
+            @Override public void onError(String utteranceId){runOnUiThread(MainActivity.this::launchFollowUpRecognition);}
+        });
+    }
+    /** Entry point after the first recognized transcript: ask aloud for whatever is still missing. */
     private void captureVoice(String transcript){
-        List<String> petNames=new ArrayList<>();for(JSONObject pet:pets)petNames.add(pet.optString("name"));
-        CareCapture.Draft draft=CareCapture.parse(transcript,petNames);
+        voiceDraft=CareCapture.parse(transcript,petNames());
+        voiceFollowUps=0;
+        continueVoiceFollowUp();
+    }
+    private void continueVoiceFollowUp(){
+        String field=CareCapture.firstMissingField(voiceDraft);
+        if(field!=null&&voiceFollowUps<3&&tts!=null&&ttsReady){
+            voicePendingField=field;voiceFollowUps++;
+            if(tts.speak(CareCapture.questionFor(field),TextToSpeech.QUEUE_FLUSH,null,"voice_followup")==TextToSpeech.SUCCESS)return;
+            voicePendingField=null;
+        }
+        showVoiceConfirmDialog(voiceDraft);
+    }
+    private void launchFollowUpRecognition(){
+        if(voicePendingField==null)return;
+        launchRecognizer(CareCapture.questionFor(voicePendingField));
+    }
+    /** The answer to a follow-up question; a null transcript means recognition failed or was cancelled. */
+    private void onVoiceFollowUpAnswer(String heard){
+        String field=voicePendingField;voicePendingField=null;
+        if(heard==null){showVoiceConfirmDialog(voiceDraft);return;}
+        String value=CareCapture.parseField(field,heard,petNames());
+        if(value!=null)voiceDraft=voiceDraft.withField(field,value);
+        continueVoiceFollowUp();
+    }
+    private void highlightIfMissing(View field,boolean missing){
+        if(missing)field.setBackgroundColor(0x33FF5252);
+    }
+    private void showVoiceConfirmDialog(CareCapture.Draft draft){
+        String transcript=draft.getTranscript();
+        List<String> petNames=petNames();
         DialogConfirmVoiceCareBinding binding=DialogConfirmVoiceCareBinding.inflate(getLayoutInflater());
         binding.transcript.setText("Heard: "+transcript);
         List<String> names=new ArrayList<>();names.add("Select pet");names.addAll(petNames);
@@ -800,6 +860,10 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         binding.activity.setSelection(Math.max(0,Arrays.asList(kinds).indexOf(draft.getActivity())));
         binding.amount.setText(draft.getAmount()==null?"":draft.getAmount());
         binding.time.setText(draft.getTime()==null?"":draft.getTime());
+        highlightIfMissing(binding.pet,draft.getPet()==null);
+        highlightIfMissing(binding.activity,draft.getActivity()==null);
+        if(draft.getAmount()==null&&CareCapture.needsAmount(draft.getActivity()))binding.amount.setError("Add an amount");
+        if(draft.getTime()==null)binding.time.setError("Enter the time");
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Confirm care details").setView(binding.getRoot())
                 .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -854,7 +918,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
             player.setOnCompletionListener(done->{done.release();player=null;});player.start();
         }catch(Exception error){note("Could not play this recording.");}}
     @Override protected void onDestroy(){stopCareBackup();if(recorder!=null)recorder.release();
-        if(recordingFile!=null)recordingFile.delete();if(player!=null)player.release();super.onDestroy();}
+        if(recordingFile!=null)recordingFile.delete();if(player!=null)player.release();
+        if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
     private void setSystemBars(int color){WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         getWindow().setStatusBarColor(getColor(color));getWindow().setNavigationBarColor(getColor(color));
         WindowCompat.getInsetsController(getWindow(),getWindow().getDecorView()).setAppearanceLightStatusBars(!night);
