@@ -168,6 +168,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
                 cacheProfile(data);
                 screenHistory.clear();render("Home",false);
                 scheduleBackup(1000);   // 10.1: logs saved while signed out go to this account now
+                CareBackup.get().restore();   // 10.1: pull down care logs this account already has from other devices
             }),MainActivity.this::note));
         }
         @Override public void sendPasswordReset(String email){
@@ -300,7 +301,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     }
     // ---- 10.1 Offline Care Mode: care logs are saved here first and copied to the cloud when online ----
     private final Handler backupHandler=new Handler(Looper.getMainLooper());
-    private final Runnable backupNow=()->CareBackup.get().run();
+    private final Runnable backupNow=()->{CareBackup.get().run();CareBackup.get().syncPendingOps();};
     private ConnectivityManager.NetworkCallback backupNetwork;
     private final CareBackup.Host backupHost=new CareBackup.Host(){
         @Override public List<JSONObject> logs(){return logs;}
@@ -639,6 +640,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
                     if(value.isEmpty()){note("Add a short care note first.");return;}
                     put(put(entry,"kind",binding.category.getSelectedItem().toString()),"text",value);
                     CareWrites.activityIfShared(entryPetId(entry),"Edited care log",entry.optString("kind")+" · "+shortDetail(value));
+                    // 10.1: the cloud already has this log, so queue the edit instead of waiting for a fresh upload.
+                    if(CareSyncRules.isSynced(entry))CareBackup.get().queueUpdate(entry);
                     save();render("Care History");}).setNegativeButton("Cancel",null).show();
     }
     private void confirmDelete(JSONObject entry){
@@ -647,6 +650,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
                 .setPositiveButton("Delete",(d,w)->{String audio=entry.optString("audioFile");
                     if(!audio.isEmpty())new File(getFilesDir(),audio).delete();
                     CareWrites.activityIfShared(entryPetId(entry),"Deleted care log",entry.optString("kind"));
+                    // 10.1: the cloud only allows deleting a log already marked "deleting", so queue that two-step delete.
+                    if(CareSyncRules.isSynced(entry))CareBackup.get().queueDelete(entry);
                     logs.remove(entry);save();render("Care History");}).setNegativeButton("Cancel",null).show();
     }
     private void recognizeVoice(){
@@ -682,7 +687,8 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         }));dialog.show();
     }
     private List<JSONObject> soundRows(){List<JSONObject> result=new ArrayList<>();String id=petId(selectedPet());
-        for(JSONObject entry:logs)if(entryPetId(entry).equals(id)&&!entry.optString("audioFile").isEmpty())result.add(entry);return result;}
+        // "audio" source, not audioFile presence: a log restored from another device (10.1) has no local file.
+        for(JSONObject entry:logs)if(entryPetId(entry).equals(id)&&"audio".equals(entry.optString("source")))result.add(entry);return result;}
     private void toggleSoundRecording(){if(recorder!=null){stopSoundRecording();return;}
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
             audioPermission.launch(Manifest.permission.RECORD_AUDIO);else startSoundRecording();}
@@ -709,6 +715,11 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
             save();dialog.dismiss();render("Sound Journal");}));dialog.show();
     }
     private void playRecording(JSONObject entry){String audio=entry.optString("audioFile");
+        if(audio.isEmpty()){
+            // 10.1: this log was restored from another device; the recording itself never left that phone.
+            note("audio".equals(entry.optString("source"))?"Recording is on the original phone.":"Recording file is missing.");
+            return;
+        }
         File file=new File(getFilesDir(),audio.substring(audio.lastIndexOf('/')+1));
         if(!file.isFile()){note("Recording file is missing.");return;}
         if(player!=null)player.release();
