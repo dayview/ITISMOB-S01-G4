@@ -785,7 +785,8 @@ public class PhaseTwoScreens {
     protected void records(){header("Pet Records","Keep all of "+name()+"'s important\ndocuments in one place.","More");
         LinearLayout identity=row();identity.setBackground(shape(elevated,20,true));pad(identity,12,8);identity.setOnClickListener(v->choose.run());
         LinearLayout.LayoutParams portraitParams=new LinearLayout.LayoutParams(dp(58),dp(58));portraitParams.rightMargin=dp(16);
-        identity.addView(portrait(58),portraitParams);
+        identity.addView(new PetUi(a).portrait(pet.optString("photoUri"),pet.optString("species"),
+                58,name()+"'s photo"),portraitParams);
         LinearLayout copy=col();copy.addView(heading(name(),23));copy.addView(text(pet.optString("species")+" · 2 years old",12,sub));
         identity.addView(copy,new LinearLayout.LayoutParams(0,-2,1));identity.addView(icon("Down",24));add(identity,80,12);
         // Each chip opens Search Records with that filter; receipts are documents.

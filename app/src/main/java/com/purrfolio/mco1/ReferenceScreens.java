@@ -7,21 +7,17 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,7 +28,6 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.firebase.auth.FirebaseAuth;
 import com.purrfolio.mco1.databinding.FloatingBottomNavBinding;
 import com.purrfolio.mco1.databinding.ScreenReferenceBinding;
-import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -53,7 +48,6 @@ public class ReferenceScreens {
     private final Runnable choose,onPetPhoto,onBack;
     private final boolean night;
     private final int bg,surface,elevated,lavender,primary,ink,sub,outline,mint,pink,yellow,blue;
-    private Bitmap photo;
     private LinearLayout content;
 
     public ReferenceScreens(Activity a,JSONObject pet,Consumer<String> go,Runnable choose,
@@ -105,9 +99,6 @@ public class ReferenceScreens {
         view.setGravity(Gravity.CENTER);view.setBackground(shape(secondary?elevated:lavender,32,secondary));
         view.setMinHeight(dp(52));view.setOnClickListener(v->callback.run());view.setFocusable(true);return view;}
     private void preview(String message){new AlertDialog.Builder(a).setTitle("Frontend preview").setMessage(message).setPositiveButton("OK",null).show();}
-    private Bitmap photo(){if(photo!=null)return photo;String uri=pet.optString("photoUri");
-        if(!uri.isEmpty())try(InputStream stream=a.getContentResolver().openInputStream(Uri.parse(uri))){if(stream!=null)photo=BitmapFactory.decodeStream(stream);}catch(Exception ignored){}
-        return photo;}
     private void header(String label,String extra){LinearLayout r=row();r.addView(action("Back","Back",()->onBack.run()));
         TextView heading=title(label);heading.setGravity(Gravity.CENTER);heading.setMaxLines(1);
         if(label.contains("⌄"))heading.setOnClickListener(v->choose.run());
@@ -117,14 +108,8 @@ public class ReferenceScreens {
                 ()->{if(extra.equals("More"))petOptions();else go.accept("Pet ID QR");}),new LinearLayout.LayoutParams(dp(48),dp(48)));
         add(r,64,12);}
     private void header(String label){header(label,null);}
-    private FrameLayout portrait(int size){FrameLayout frame=new FrameLayout(a);frame.setBackground(shape(primary,size,true));pad(frame,3,3);
-        Bitmap source=photo();
-        if(source==null){frame.addView(icon("Pets",Math.max(36,size/2)),new FrameLayout.LayoutParams(dp(Math.max(36,size/2)),dp(Math.max(36,size/2)),Gravity.CENTER));
-            frame.setContentDescription(name()+" has no saved photo");}
-        else {ImageView image=new ImageView(a);image.setImageBitmap(source);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(shape(surface,size));image.setClipToOutline(true);image.setContentDescription(name()+" portrait");
-            frame.addView(image,new FrameLayout.LayoutParams(-1,-1));}
-        frame.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));return frame;}
+    private FrameLayout portrait(int size){return new PetUi(a).portrait(
+            pet.optString("photoUri"),pet.optString("species"),size,name()+"'s photo");}
     public View build(String screen){
         WindowCompat.setDecorFitsSystemWindows(a.getWindow(),false);
         WindowCompat.getInsetsController(a.getWindow(),a.getWindow().getDecorView()).setAppearanceLightStatusBars(!night);
