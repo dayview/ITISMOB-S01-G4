@@ -160,50 +160,32 @@ public class ReferenceScreens {
         TextView caption=(TextView)cell.getChildAt(1);caption.setTextColor(selected?ink:sub);BrandType.apply(caption,false,600);
         cell.setOnClickListener(v->go.accept(target));
     }
-    private void week(boolean capsules){LinearLayout r=row();int[] colors={yellow,sub,blue,lavender,pink,lavender,mint};String[] days={"Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
-        for(int i=0;i<7;i++){final int index=i;LinearLayout cell=col();cell.setGravity(Gravity.CENTER);
-            if(capsules||i==3)cell.setBackground(shape(i==3?(capsules?lavender:elevated):surface,18));pad(cell,0,7);
-            cell.setContentDescription(days[i]+", September "+(22+i)+", sample schedule");
-            cell.setOnClickListener(v->{if(index!=3)preview("This reference schedule shows Thursday, September 25. Your saved entries are available in Care History.");});
-            TextView day=text(days[i],12,i==3?(capsules?color("#392446"):ink):sub,i==3?800:400);day.setGravity(Gravity.CENTER);cell.addView(day);
-            if(capsules){TextView date=text(String.valueOf(22+i),19,i==3?color("#292130"):ink,800);date.setGravity(Gravity.CENTER);
-                cell.addView(date,new LinearLayout.LayoutParams(-1,dp(30)));}
-            else{FrameLayout circle=new FrameLayout(a);GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);
-                d.setColor(i==3?primary:bg);d.setStroke(dp(3),colors[i]);circle.setBackground(d);
-                if(i==3)circle.addView(icon("Pets",17,color("#48305C")),new FrameLayout.LayoutParams(dp(17),dp(17),Gravity.CENTER));
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(25),dp(25));cp.topMargin=dp(8);cell.addView(circle,cp);}
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(capsules?69:64),1);lp.setMargins(dp(2),0,dp(2),0);r.addView(cell,lp);
-        }add(r,capsules?72:66,18);
-    }
-    private static final String[][] TASKS={{"Breakfast","8:00 AM","1/2 cup kibble"},{"Vitamins","12:00 PM","1 tablet"},
-            {"Playtime","5:00 PM","20 mins"},{"Dinner","7:00 PM","1/2 cup kibble"}};
-    private View careRow(int index,boolean timeline){String[] task=index==4?new String[]{"Vet Visit","10:00 AM","Paws Animal Clinic"}:TASKS[index];
-        String kind=index==0||index==3?"Feeding":index==1?"Medication":index==2?"Playtime":"Vet Visit";
-        LinearLayout r=row();r.setBackground(shape(surface,22));pad(r,16,10);
-        r.setOnClickListener(v->go.accept(index==4?"Reminders":"Quick Log"));
-        r.setContentDescription(task[0]+", "+task[1]+", "+task[2]+", sample care task");
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(40),dp(42));ip.rightMargin=dp(18);r.addView(icon(kind,40),ip);
-        LinearLayout labels=col();labels.addView(text(task[0],16,ink,800));
-        TextView detail=text(timeline?task[1]+"\n"+task[2]:task[1]+" · "+task[2],13,sub);
-        detail.setLineSpacing(dp(1),1);LinearLayout.LayoutParams dp2=new LinearLayout.LayoutParams(-1,-2);dp2.topMargin=dp(4);labels.addView(detail,dp2);
-        r.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-        FrameLayout check=new FrameLayout(a);
-        if(index!=4){GradientDrawable circle=new GradientDrawable();circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(index==0?mint:Color.TRANSPARENT);if(index!=0)circle.setStroke(dp(2),color("#776B92"));check.setBackground(circle);}
-        if(index==0)check.addView(icon("Check",22,color("#173A32")),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));
-        if(index==4)check.addView(icon("Chevron",25),new FrameLayout.LayoutParams(-1,-1));
-        r.addView(check,new LinearLayout.LayoutParams(dp(28),dp(28)));return r;
+    private View careShortcut(String label,String category){
+        LinearLayout row=row();row.setBackground(shape(surface,20));pad(row,14,10);
+        row.setContentDescription("Log "+label+" for "+name());row.setFocusable(true);
+        row.setOnClickListener(v->go.accept("Quick Log:"+category+":"+label));
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(36),dp(36));iconParams.rightMargin=dp(14);
+        row.addView(icon(category,36),iconParams);
+        row.addView(text(label,16,ink,700),new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(icon("Chevron",22,sub));return row;
     }
     private void home(){
         spacer(10);LinearLayout r=row();r.addView(title("Good morning,\n"+name()+"!",32),new LinearLayout.LayoutParams(0,-2,1));
         FrameLayout portrait=portrait(76);portrait.setOnClickListener(v->go.accept("Pet Detail"));r.addView(portrait);add(r,90,8);
-        add(text("Thu, Sep 25, 2026",15,sub),25,15);week(false);
+        add(text(new SimpleDateFormat("EEEE, MMM d, yyyy",Locale.getDefault()).format(new Date()),15,sub),25,15);
+        Calendar day=Calendar.getInstance();day.set(Calendar.HOUR_OF_DAY,0);day.set(Calendar.MINUTE,0);
+        day.set(Calendar.SECOND,0);day.set(Calendar.MILLISECOND,0);long start=day.getTimeInMillis();
+        int today=careCount(null,start,start+24L*60*60*1000);
         LinearLayout summary=row();summary.setBackground(shape(surface));pad(summary,18,12);summary.setOnClickListener(v->go.accept("Pet Timeline"));
-        LinearLayout labels=col();labels.addView(title("Today's Care",20));TextView progress=text("3 of 5 done",16,primary,700);
+        LinearLayout labels=col();labels.addView(title("Today's Care",20));TextView progress=text(today+" "+(today==1?"entry":"entries")+" logged",16,primary,700);
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(4);labels.addView(progress,pp);
         summary.addView(labels,new LinearLayout.LayoutParams(0,-2,1));FrameLayout arrow=action("Arrow","Open care timeline",()->go.accept("Pet Timeline"));
         arrow.setBackground(shape(elevated,30));summary.addView(arrow);add(summary,76,7);
-        for(int i=0;i<TASKS.length;i++)add(careRow(i,false),72,5);flexible(12);
+        add(text("Log care for "+name(),15,sub,700),-2,10);
+        add(careShortcut("Breakfast","Feeding"),64,6);
+        add(careShortcut("Vitamins","Vitamins"),64,6);
+        add(careShortcut("Playtime","Playtime"),64,6);
+        add(careShortcut("Dinner","Feeding"),64,6);flexible(12);
     }
     private void petOptions(){String[] options={"Pet profile","Switch pet","Edit pet profile","Pet Passport","Sitter Mode","Care History","Care Circle","Pet Records"};
         String[] targets={"Pet Profile",null,"Edit Pet Profile","Pet Passport","Sitter Mode","Care History","Care Circle","Records"};

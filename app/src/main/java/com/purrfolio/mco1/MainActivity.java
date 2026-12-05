@@ -68,7 +68,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     }
     private static JSONObject put(JSONObject object,String key,Object value){try{return object.put(key,value);}
         catch(JSONException error){throw new IllegalStateException(error);}}
-    private String screen="Welcome",pendingCareCategory="Feeding";
+    private String screen="Welcome",pendingCareCategory="Feeding",pendingCareContext="";
     private final ArrayDeque<String> screenHistory=new ArrayDeque<>();
     private int petIndex;
     private SharedPreferences preferences;
@@ -423,7 +423,9 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
     }
     private void render(String destination){render(destination,true);}
     private void render(String destination,boolean recordHistory){
-        if(destination.startsWith("Quick Log:")){pendingCareCategory=destination.substring("Quick Log:".length());render("Quick Log",recordHistory);return;}
+        if(destination.startsWith("Quick Log:")){String[] parts=destination.substring("Quick Log:".length()).split(":",2);
+            pendingCareCategory=parts[0];pendingCareContext=parts.length>1?parts[1]:"";
+            render("Quick Log",recordHistory);return;}
         formBackHandler=null;
         if(PET_FORM_SCREENS.contains(screen)&&!PET_FORM_SCREENS.contains(destination))discardPetDraft();
         if(screen.equals("Add Document")&&!destination.equals("Add Document"))discardPendingCapture();
@@ -746,6 +748,9 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
         List<String> categories=Arrays.asList("Feeding","Medication","Vitamins","Water","Playtime","Grooming","Vet Visit","Other");
         binding.categorySpinner.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,categories));
         binding.categorySpinner.setSelection(Math.max(0,categories.indexOf(pendingCareCategory)));
+        binding.detailInput.setHint(pendingCareContext.isEmpty()?"What care did you provide?":
+                "What did "+petName()+" have or do for "+pendingCareContext.toLowerCase(Locale.getDefault())+"?");
+        pendingCareCategory="Feeding";pendingCareContext="";
         binding.saveButton.setOnClickListener(v->{String detail=binding.detailInput.getText().toString().trim();
             if(detail.isEmpty())note("Add a short care note first.");
             else{logs.add(0,newLog(selectedPet(),categories.get(binding.categorySpinner.getSelectedItemPosition()),detail));
