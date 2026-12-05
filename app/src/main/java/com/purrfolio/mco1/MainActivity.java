@@ -760,7 +760,7 @@ public class MainActivity extends AppCompatActivity implements ExportFiles.Host,
             BrandType.apply(item.entryDescription,false,400);
             item.getRoot().setOnClickListener(v->{String[] actions=entry.optString("audioFile").isEmpty()?
                     new String[]{"Edit","Delete"}:new String[]{"Play recording","Edit","Delete"};
-                new AlertDialog.Builder(this).setTitle(entry.optString("kind")).setMessage(entry.optString("text"))
+                new AlertDialog.Builder(this).setTitle(entry.optString("kind"))
                         .setItems(actions,(d,index)->{switch(actions[index]){case "Play recording":playRecording(entry);break;
                             case "Edit":editLog(entry);break;case "Delete":confirmDelete(entry);break;}})
                         .setNegativeButton("Close",null).show();});

@@ -1,0 +1,20 @@
+# F2.2 / F2.3: viewing a pet's profile, opening Edit, and leaving without changes.
+# No changes are made, so EditPetScreen exits directly (no "Discard changes?" dialog).
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Pet Profile"
+- assertVisible: "Pet profile"
+- assertVisible: "Care and records"
+- assertVisible: "Care history"
+- assertVisible: "Care circle"
+
+- tapOn: "Edit profile"
+- assertVisible: "Edit pet profile"
+- assertVisible: "Health and emergency"
+- assertVisible: "Save changes"
+
+- tapOn: "Cancel"
+- assertVisible: "Pet profile"

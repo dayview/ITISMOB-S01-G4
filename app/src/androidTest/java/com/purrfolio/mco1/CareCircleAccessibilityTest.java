@@ -65,10 +65,11 @@ public class CareCircleAccessibilityTest {
             scenario.onActivity(activity -> {
                 try {
                     List<Caregiver> people = new ArrayList<>(Arrays.asList(PENDING, ACCEPTED));
-                    View screen = new CareCircleScreen(activity, "pet-1", "Mochi", viewerRole, () -> people,
-                            new StubHost(activity), new CareCircleScreen.Callbacks() {
+                    View screen = new CareCircleScreen(activity, "pet-1", "Mochi", viewerRole, "", () -> people,
+                            () -> null, "Care Circle Access", "Activity Log", new StubHost(activity), new CareCircleScreen.Callbacks() {
                                 @Override public String invite(String contact, String role) { return null; }
                                 @Override public void cancelInvite(Caregiver person) { cancelCalls.incrementAndGet(); }
+                                @Override public void grantAccess(Caregiver person, java.util.function.Consumer<String> done) { done.accept("Unavailable"); }
                             }).build();
                     // Attach it, so the views behave as they do on screen.
                     activity.setContentView(screen);
@@ -219,6 +220,7 @@ public class CareCircleAccessibilityTest {
         @Override public void savePet(Pet pet, boolean adding) { }
         @Override public void selectPet(int index) { }
         @Override public void addDemoPet(Pet pet) { }
+        @Override public void openSharedPet(SharedPet pet) { }
         @Override public void exitForm() { }
         @Override public void setBackHandler(Runnable handler) { }
         @Override public void dial(String phone) { }

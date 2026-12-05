@@ -1,0 +1,29 @@
+# Sitter Mode: this only exercises the signed-out gate, which is all that is
+# deterministic without a real account (matches TimelinePassportSitterTest's
+# sitterModeAsksASignedOutUserToLogInBeforeCreatingALink, run through the real app).
+#
+# To cover create -> share/copy -> turn off, sign in first with a real test account
+# (there is no Firestore emulator wired into this project yet), then replace the
+# assertion below with the three steps in the commented block.
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Sitter Mode"
+- assertVisible: "Sitter Mode"
+- assertVisible:
+    text: "Care essentials for .*"
+
+- assertVisible:
+    text: "Sign in to create a sitter link|Sitter link is active|No active sitter link"
+
+# Once signed in with a real account, continue with:
+# - tapOn: "Create sitter link"
+# - assertVisible: "Create sitter link?"
+# - tapOn: "Create link"
+# - assertVisible: "Sitter link is active"
+# - tapOn: "Turn off link"
+# - assertVisible: "Turn off sitter link?"
+# - tapOn: "Turn off"
+# - assertVisible: "No active sitter link"

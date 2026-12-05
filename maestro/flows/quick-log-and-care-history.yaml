@@ -1,0 +1,29 @@
+# Care logs & reminders: log a care action from Quick Log, see it on Care History,
+# then delete it, so the device ends the run with no new care logs (same spirit as
+# docs/phase2/smoke.py's "no records created" rule, but self-cleaning instead of
+# backing out of the form before saving, so the saved-entry path gets exercised too).
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Quick Log"
+- assertVisible: "Log care"
+
+- tapOn: "Save care log"
+- assertVisible: "Add a short care note first."
+
+- tapOn:
+    id: "com.purrfolio.mco1:id/detailInput"
+- inputText: "Maestro QA note"
+- tapOn: "Save care log"
+
+- assertVisible: "Care history"
+- assertVisible: "Maestro QA note"
+
+- tapOn: "Maestro QA note"
+- assertVisible: "Delete"
+- tapOn: "Delete"
+- assertVisible: "Delete care entry?"
+- tapOn: "Delete"
+- assertNotVisible: "Maestro QA note"

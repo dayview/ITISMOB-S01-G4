@@ -63,6 +63,11 @@ Everything else works offline with data stored on the device.
 
 # Tests for the sitter web page (needs Node.js)
 node sitter-web/sitter.test.js
+
+# Browser tests for site/ and sitter-web/
+npm ci
+npx playwright install chromium
+npm run test:e2e
 ```
 
 Instrumented accessibility tests live in `app/src/androidTest` and need a running emulator or device:
@@ -70,6 +75,27 @@ Instrumented accessibility tests live in `app/src/androidTest` and need a runnin
 ```sh
 ./gradlew :app:connectedDebugAndroidTest
 ```
+
+The Android suite covers pet profiles, the timeline, passport, Care Circle, and the signed-out Sitter Mode gate. The Maestro flows in `maestro/flows/` exercise app navigation on a debug build:
+
+```sh
+maestro test maestro/flows
+```
+
+Maestro requires its CLI and a running emulator or device. The flows use the debug `preview_screen` launch extra. The sitter-link create and revoke sequence requires a signed-in test account and is listed in `maestro/flows/sitter-mode.yaml` for that setup.
+
+For a native Playwright screen walkthrough and screenshots, install the debug app on an Android device, then run:
+
+```sh
+./gradlew :app:installDebug
+cd e2e
+npm install
+npx playwright install android
+npm run test:android
+npm run report
+```
+
+Set `ANDROID_SERIAL` if more than one device is connected. The walkthrough checks seven debug preview screens and writes screenshots to `e2e/test-results/screens/` plus an HTML report. It does not sign in or exercise the owner and caregiver account journey; use the demo accounts for that recording segment.
 
 ## Project structure
 

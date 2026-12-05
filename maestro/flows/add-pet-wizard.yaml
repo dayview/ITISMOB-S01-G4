@@ -1,0 +1,34 @@
+# F2.1 Add Pet: validation, step navigation and draft retention, then discard.
+# Uses the app's own debug-only deep link (see docs/phase2/smoke.py) to skip the
+# Welcome/sign-in screen: `--es preview_screen "Pets"` on a debuggable build.
+# Nothing is saved: the flow ends by discarding the draft pet it typed.
+appId: com.purrfolio.mco1
+---
+- launchApp:
+    clearState: false
+    arguments:
+      preview_screen: "Pets"
+- assertVisible: "My Pets"
+- tapOn: "Add another pet"
+- assertVisible: "Meet your pet"
+- assertVisible: "Step 1 of 4"
+
+- tapOn: "Next"
+- assertVisible: "Enter your pet's name"
+
+- tapOn:
+    below: "Pet name"
+- inputText: "Maestro Test Pet"
+- tapOn: "Next"
+- assertVisible: "Step 2 of 4"
+- assertVisible: "About your pet"
+
+- tapOn: "Back"
+- assertVisible: "Step 1 of 4"
+- assertVisible: "Maestro Test Pet"
+
+- tapOn: "Back"
+- assertVisible: "Discard this pet?"
+- tapOn: "Discard"
+- assertVisible: "My Pets"
+- assertNotVisible: "Maestro Test Pet"
